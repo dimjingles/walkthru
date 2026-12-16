@@ -37,7 +37,9 @@ struct ListingView: View {
                 }
 
                 Section {
-                    Button { choosingRoom = true } label: { Label("Scan a room", systemImage: "viewfinder") }
+                    Button { choosingRoom = true } label: {
+                        Label(isDemoMode ? "Add a demo room" : "Scan a room", systemImage: "viewfinder")
+                    }
                     Button {
                         Task { await finishAndUpload(listing) }
                     } label: {
@@ -45,11 +47,16 @@ struct ListingView: View {
                     }
                     .disabled(listing.rooms.isEmpty || busy)
                 }
+                if isDemoMode {
+                    Section { Text("Demo mode: this device has no LiDAR scanner, so rooms are filled from a sample scan. Uploads work as normal.") .font(.footnote) }
+                }
                 if let status { Section("Status") { Text(status) } }
             }
             .navigationTitle(listing.address)
             .confirmationDialog("Which room?", isPresented: $choosingRoom) {
-                ForEach(suggestedRoomNames, id: \.self) { name in Button(name) { scanning = name } }
+                ForEach(suggestedRoomNames, id: \.self) { name in
+                    Button(name) { if isDemoMode { addDemoRoom(name, to: listing) } else { scanning = name } }
+                }
             }
             .fullScreenCover(item: Binding(get: { scanning.map(RoomName.init) }, set: { scanning = $0?.id })) { room in
                 let index = listing.rooms.count
@@ -66,11 +73,29 @@ struct ListingView: View {
         }
     }
 
+    /// Demo mode: copy the bundled sample scan in as if this room had been scanned.
+    private func addDemoRoom(_ name: String, to listing: Listing) {
+        let index = listing.rooms.count
+        var record = RoomRecord(name: name)
+        let folder = store.folder(for: listing).appendingPathComponent(record.folder(index: index))
+        try? FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
+        if let src = Bundle.main.url(forResource: "DemoScan", withExtension: "json") {
+            try? FileManager.default.copyItem(at: src, to: folder.appendingPathComponent("room.json"))
+        }
+        record.coverage = 1
+        record.warnings = ["Demo room (sample scan, no photos)"]
+        var l = listing
+        l.rooms.append(record)
+        store.update(l)
+    }
+
     private func finishAndUpload(_ listing: Listing) async {
         busy = true
         defer { busy = false }
         let folder = store.folder(for: listing)
-        if scan.rooms.isEmpty {
+        if isDemoMode {
+            status = "Demo mode: uploading the sample scan."
+        } else if scan.rooms.isEmpty {
             status = "Rooms from an earlier session can't be joined automatically; uploading them separately."
         } else {
             status = "Joining \(scan.rooms.count) rooms into one house…"

@@ -13,7 +13,8 @@ targets:
   Walkthru:
     type: application
     platform: iOS
-    sources: [Walkthru]
+    sources:
+      - path: Walkthru
     info:
       path: Walkthru/Info.plist
       properties:
@@ -21,6 +22,8 @@ targets:
         UILaunchScreen: {}
         UIRequiredDeviceCapabilities: [arkit]
         UISupportedInterfaceOrientations: [UIInterfaceOrientationPortrait]
+        UISupportedInterfaceOrientations~ipad: [UIInterfaceOrientationPortrait, UIInterfaceOrientationPortraitUpsideDown, UIInterfaceOrientationLandscapeLeft, UIInterfaceOrientationLandscapeRight]
+        UIRequiresFullScreen: true
         NSCameraUsageDescription: Walkthru uses the camera and LiDAR to scan each room of the home.
         NSLocalNetworkUsageDescription: Walkthru uploads scans to your test server on this network.
         NSAppTransportSecurity:
@@ -28,4 +31,4 @@ targets:
     settings:
       base:
         PRODUCT_BUNDLE_IDENTIFIER: app.walkthru.capture
-        TARGETED_DEVICE_FAMILY: "1"
+        TARGETED_DEVICE_FAMILY: "1,2"
