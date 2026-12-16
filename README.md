@@ -48,7 +48,7 @@ API docs at `/docs` when running. Main endpoints (all under `/api/v1`, Bearer to
 | `POST/DELETE listings/{id}/share`, `POST listings/{id}/reprocess` | share link, rerun processing |
 | `GET public/{token}`, `GET public/{token}/model`, `GET public` | what clients see, no sign-in |
 
-Tours: `/t/{share_token}/` (anyone with the link), `/tours/{id}/?key=...` (owner link from `viewer_url`, expires in 24 h), or public listings.
+Client share page: `/s/{share_token}` (web app; embeds the tour). Bare tour: `/t/{share_token}/` (anyone with the link), `/tours/{id}/?key=...` (owner link from `viewer_url`, expires in 24 h), or public listings.
 
 Processing (`server/pipeline/`): RoomPlan scan to editable house model (squares up the scan, merges
 walls scanned from both sides, attaches doors and windows, furniture, named rooms, multi-floor),

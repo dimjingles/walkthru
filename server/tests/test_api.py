@@ -108,7 +108,7 @@ def test_full_flow(client):
     # sharing
     s = client.post(f"/api/v1/listings/{lid}/share", headers=h).json()
     tok = s["share_token"]
-    assert s["url"] == f"http://testserver/t/{tok}/"
+    assert s["url"] == f"http://testserver/s/{tok}"
     pub = client.get(f"/api/v1/public/{tok}").json()
     assert pub["address"] == "12 Main St" and "share_token" not in pub and pub["agent"]["name"] == "Ada Agent"
     assert client.get(f"/api/v1/public/{tok}/model").status_code == 200

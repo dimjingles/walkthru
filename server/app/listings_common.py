@@ -63,7 +63,7 @@ def listing_out(l: Listing, db: Optional[Session] = None) -> dict:
         "status": l.status, "visibility": l.visibility, "error": l.error or None,
         "rooms": l.rooms or [], "summary": l.summary or {},
         "share_token": l.share_token,
-        "share_url": f"{base}/t/{l.share_token}/" if l.share_token and l.visibility != "private" else None,
+        "share_url": f"{base}/s/{l.share_token}" if l.share_token and l.visibility != "private" else None,
         "model_url": f"{base}/api/v1/listings/{l.id}/model" if ready else None,
         "viewer_url": f"{base}/tours/{l.id}/?key={view_key(l.id)}" if ready else None,
         "splat_url": f"{base}/api/v1/listings/{l.id}/files/splat/scene.ply" if (l.summary or {}).get("splat") else None,
