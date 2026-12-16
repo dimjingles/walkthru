@@ -1,0 +1,187 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>30 Caroline Walkthrough</title>
+<meta name="claude:search" content="An interactive 3D model of a three-level semi-detached house with furniture. Walk through the rooms in first person or play it like a game with mouse look, running and jumping, switch to a dollhouse view to see each floor from above, jump between rooms from a menu or a floor map, and tap furniture and walls to see what they are. Also called a 3D floor plan, house walkthrough or virtual tour.">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Josefin+Sans:wght@400;600&family=Figtree:wght@400;500;600&display=swap" rel="stylesheet">
+<style>
+:root {
+  /* layout: full-bleed 3D view, one navy control card top-left, floor map bottom-left, status bottom-centre */
+  --navy: #14202c;
+  --navy-soft: rgba(20, 32, 44, 0.86);
+  --paper: #f3efe6;
+  --muted: #a9b4bf;
+  --brass: #e2a93c;
+  --line: rgba(243, 239, 230, 0.18);
+  --display: "Josefin Sans", "Avenir Next", "Century Gothic", sans-serif;
+  --body: "Figtree", "Segoe UI", system-ui, sans-serif;
+  color-scheme: dark;
+}
+* { box-sizing: border-box; }
+html, body { height: 100%; margin: 0; }
+body { background: #cfdbe4; color: var(--paper); font: 14px/1.4 var(--body); overflow: hidden; }
+#view { position: fixed; inset: 0; width: 100%; height: 100%; display: block; touch-action: none; cursor: grab; }
+#view:active { cursor: grabbing; }
+.card { position: fixed; background: var(--navy-soft); border: 1px solid var(--line); border-radius: 10px; backdrop-filter: blur(6px); }
+#panel { top: 12px; left: 12px; width: 232px; padding: 14px 14px 12px; display: flex; flex-direction: column; gap: 12px; }
+h1 { font: 600 15px/1.15 var(--display); letter-spacing: 0.22em; text-transform: uppercase; margin: 2px 0 0; text-wrap: balance; }
+.sub { color: var(--muted); font-size: 12px; margin-top: 3px; }
+.group { display: flex; flex-direction: column; gap: 6px; }
+.lab { font-size: 11px; letter-spacing: 0.08em; text-transform: uppercase; color: var(--muted); }
+.seg { display: flex; gap: 4px; }
+.seg button { flex: 1; min-width: 0; padding-left: 2px; padding-right: 2px; }
+button, select { font: 500 13px/1 var(--body); color: var(--paper); background: rgba(243, 239, 230, 0.07); border: 1px solid var(--line); border-radius: 7px; padding: 8px 6px; cursor: pointer; }
+button:hover, select:hover { background: rgba(243, 239, 230, 0.15); }
+button[aria-pressed="true"] { background: var(--brass); border-color: var(--brass); color: var(--navy); font-weight: 600; }
+button:focus-visible, select:focus-visible, input:focus-visible { outline: 2px solid var(--brass); outline-offset: 2px; }
+select { width: 100%; padding: 8px; }
+select option { color: #14202c; background: #fff; }
+.check { display: flex; align-items: center; gap: 8px; font-size: 13px; cursor: pointer; }
+.check input { accent-color: var(--brass); width: 16px; height: 16px; margin: 0; }
+#help { color: var(--muted); font-size: 12px; margin: 0; border-top: 1px solid var(--line); padding-top: 10px; }
+#mapCard { right: 12px; top: 12px; padding: 8px; line-height: 0; }
+#map { display: block; cursor: crosshair; border-radius: 4px; }
+#where { left: 50%; bottom: 14px; transform: translateX(-50%); padding: 8px 16px; font: 600 12px/1 var(--display); letter-spacing: 0.16em; text-transform: uppercase; white-space: nowrap; }
+#tip { position: fixed; pointer-events: none; background: var(--paper); color: var(--navy); font-weight: 500; font-size: 13px; padding: 5px 9px; border-radius: 6px; box-shadow: 0 2px 10px rgba(0, 0, 0, 0.25); max-width: 220px; }
+#pad { right: 14px; bottom: 14px; padding: 8px; display: none; grid-template-columns: repeat(3, 46px); grid-template-rows: repeat(2, 46px); gap: 6px; }
+#pad button { font-size: 18px; padding: 0; touch-action: none; user-select: none; }
+#padF { grid-column: 2; grid-row: 1; } #padL { grid-column: 1; grid-row: 2; } #padB { grid-column: 2; grid-row: 2; } #padR { grid-column: 3; grid-row: 2; }
+body[data-mode="orbit"] #mapCard, body[data-mode="orbit"] #where, body[data-mode="orbit"] #pad, body[data-mode="orbit"] #roomGroup { display: none; }
+button.primary { border-color: var(--brass); color: var(--brass); font-weight: 600; padding: 10px 6px; }
+button.primary:hover { background: var(--brass); color: var(--navy); }
+#cross { position: fixed; left: 50%; top: 50%; width: 6px; height: 6px; margin: -3px 0 0 -3px; border-radius: 50%; background: #fff; box-shadow: 0 0 0 1.5px rgba(20, 32, 44, 0.75); pointer-events: none; display: none; }
+#gameBar { top: 12px; left: 50%; transform: translateX(-50%); padding: 8px 8px 8px 14px; display: none; align-items: center; gap: 12px; font-size: 12px; color: var(--paper); max-width: calc(100% - 32px); }
+#gameBar button { white-space: nowrap; }
+#lookAt { left: 50%; top: calc(50% + 22px); transform: translateX(-50%); padding: 5px 10px; font-size: 12px; pointer-events: none; display: none; }
+#lookAt:empty { display: none !important; }
+body[data-game="1"] #cross { display: block; }
+body[data-game="1"] #gameBar { display: flex; }
+body[data-game="1"] #lookAt { display: block; }
+body[data-game="1"] #panel { display: none; }
+body[data-game="1"] #view { cursor: crosshair; }
+body[data-mode="orbit"] #play { display: none; }
+#modes { flex-wrap: wrap; }
+#modes button { flex: 1 1 40%; }
+#measLayer { position: fixed; inset: 0; overflow: hidden; pointer-events: none; }
+.meas { position: absolute; left: 0; top: 0; background: rgba(250, 247, 240, 0.94); color: #14202c; font: 600 11px/1 var(--body); padding: 3px 5px; border-radius: 4px; white-space: nowrap; box-shadow: 0 1px 4px rgba(0, 0, 0, 0.3); will-change: transform; }
+.meas.fx { background: rgba(252, 214, 236, 0.95); color: #7a1552; }
+.meas.note { background: rgba(207, 228, 248, 0.96); color: #173f66; font-weight: 500; }
+body[data-mode="photo"] #measRow, body[data-mode="photo"] #measLayer { display: none; }
+#photoNav { display: none; }
+body[data-mode="photo"] #photoNav { display: flex; }
+body[data-mode="photo"] #play, body[data-mode="photo"] #floorGroup, body[data-mode="photo"] #furnRow, body[data-mode="photo"] #bakedRow, body[data-mode="photo"] #hqRow, body[data-mode="photo"] #mapCard, body[data-mode="photo"] #pad { display: none; }
+body[data-mode="photo"] #view { cursor: grab; }
+/* phones and tablets: compact bar at the top that opens into the full menu, thumb joystick, larger touch targets */
+#head { display: flex; align-items: flex-start; justify-content: space-between; gap: 10px; }
+#menuBtn { display: none; }
+#stick { display: none; position: fixed; left: calc(18px + env(safe-area-inset-left)); bottom: calc(22px + env(safe-area-inset-bottom)); width: 124px; height: 124px; border-radius: 50%; background: rgba(20, 32, 44, 0.42); border: 1.5px solid rgba(243, 239, 230, 0.5); touch-action: none; user-select: none; -webkit-user-select: none; }
+#knob { position: absolute; left: 50%; top: 50%; width: 52px; height: 52px; margin: -26px 0 0 -26px; border-radius: 50%; background: rgba(243, 239, 230, 0.88); box-shadow: 0 2px 8px rgba(0, 0, 0, 0.3); pointer-events: none; }
+@media (max-height: 640px), (max-width: 700px) { #mapCard { display: none; } }
+body.mobile { -webkit-user-select: none; user-select: none; -webkit-touch-callout: none; }
+body.mobile #pad { display: none !important; }
+body.mobile[data-mode="walk"] #stick { display: block; }
+body.mobile #play, body.mobile #mapCard { display: none; }
+body.mobile #panel { top: calc(8px + env(safe-area-inset-top)); left: calc(8px + env(safe-area-inset-left)); right: calc(8px + env(safe-area-inset-right)); width: auto; max-width: 430px; padding: 10px 12px; gap: 10px; max-height: calc(100% - 16px - env(safe-area-inset-top) - env(safe-area-inset-bottom)); overflow-y: auto; }
+body.mobile #menuBtn { display: block; flex: none; min-height: 40px; padding: 0 14px; }
+body.mobile h1 { font-size: 13px; letter-spacing: 0.16em; }
+body.mobile button, body.mobile select { min-height: 44px; font-size: 15px; touch-action: manipulation; }
+body.mobile select { font-size: 16px; }
+body.mobile .check { min-height: 36px; font-size: 15px; }
+body.mobile .check input { width: 22px; height: 22px; }
+body.mobile[data-menu="closed"] #panel > :not(#head):not(.modeRow):not(#photoNav) { display: none; }
+body.mobile #where { left: auto; right: calc(10px + env(safe-area-inset-right)); bottom: calc(14px + env(safe-area-inset-bottom)); transform: none; max-width: calc(100% - 180px); white-space: normal; text-align: right; font-size: 10px; line-height: 1.35; padding: 7px 10px; letter-spacing: 0.12em; }
+body.mobile[data-mode="photo"] #where, body.mobile[data-mode="orbit"] #where { max-width: calc(100% - 20px); }
+body.mobile #tip { font-size: 15px; padding: 7px 11px; }
+@media (max-height: 480px) { body.mobile #panel { max-width: 340px; } body.mobile .sub { display: none; } body.mobile #stick { width: 108px; height: 108px; } }
+#fail { position: fixed; inset: 0; display: grid; place-items: center; background: var(--navy); padding: 24px; text-align: center; }
+[hidden] { display: none !important; }
+</style>
+</head>
+<body data-mode="walk">
+<canvas id="view" aria-label="3D view of the house"></canvas>
+
+<div id="measLayer" aria-hidden="true"></div>
+<div id="panel" class="card">
+  <div id="head">
+    <div>
+      <h1>30 Caroline Avenue</h1>
+      <div class="sub">Three levels, 1,980 sq ft</div>
+    </div>
+    <button id="menuBtn" type="button" aria-expanded="false" aria-label="More options">Menu</button>
+  </div>
+  <div class="group modeRow">
+    <div class="seg" id="modes" role="group" aria-label="View">
+      <button id="modeWalk" type="button" aria-pressed="true">Walk</button>
+      <button id="modeOrbit" type="button" aria-pressed="false">Dollhouse</button>
+      <button id="modePhoto" type="button" aria-pressed="false">Photos</button>
+      <button id="modeMeasure" type="button" aria-pressed="false">Measure</button>
+    </div>
+  </div>
+  <button id="play" type="button" class="primary">Play: walk it like a game</button>
+  <div class="group" id="floorGroup">
+    <div class="lab" id="floorLabel">Go to floor</div>
+    <div class="seg" role="group" aria-labelledby="floorLabel">
+      <button id="f0" type="button">Lower</button>
+      <button id="f1" type="button">Main</button>
+      <button id="f2" type="button">Second</button>
+      <button id="f3" type="button" hidden>All</button>
+    </div>
+  </div>
+  <div class="seg" id="photoNav" role="group" aria-label="Photo view">
+    <button id="photoPrev" type="button">&#8249; Previous room</button>
+    <button id="photoNext" type="button">Next room &#8250;</button>
+  </div>
+  <div class="group" id="roomGroup">
+    <label class="lab" for="roomSel">Go to room</label>
+    <select id="roomSel"><option value="">Choose a room</option></select>
+  </div>
+  <label class="check" id="measRow" for="meas"><input type="checkbox" id="meas"> Show measurements</label>
+  <div class="group" id="furnRow">
+    <label class="lab" for="furn">Furniture</label>
+    <select id="furn">
+      <option value="designer">Designer's staging</option>
+      <option value="empty">Empty house</option>
+      <option value="mine">My furniture</option>
+    </select>
+  </div>
+  <label class="check" id="bakedRow" for="baked" hidden><input type="checkbox" id="baked" checked> Pre-rendered lighting</label>
+  <label class="check" id="hqRow" for="hq"><input type="checkbox" id="hq" checked> High quality lighting</label>
+  <p id="help"></p>
+</div>
+
+<div id="mapCard" class="card"><canvas id="map" aria-label="Floor map. Click to jump to a spot."></canvas></div>
+<div id="where" class="card" aria-live="polite"></div>
+<div id="tip" hidden></div>
+<div id="cross" aria-hidden="true"></div>
+<div id="gameBar" class="card">
+  <span id="gameHint">Move the mouse to look. W A S D to move, Shift to run, Space to jump. Press Esc to leave game mode.</span>
+  <button id="stopGame" type="button">Leave game</button>
+</div>
+<div id="lookAt" class="card" aria-live="polite"></div>
+<div id="stick" aria-label="Move: drag this pad"><div id="knob"></div></div>
+<div id="pad" class="card" aria-label="Move">
+  <button id="padF" type="button" aria-label="Walk forward">&#9650;</button>
+  <button id="padL" type="button" aria-label="Turn left">&#9664;</button>
+  <button id="padB" type="button" aria-label="Walk back">&#9660;</button>
+  <button id="padR" type="button" aria-label="Turn right">&#9654;</button>
+</div>
+<div id="fail" hidden>The 3D view could not start. Reload the page, or open it in a browser with WebGL turned on.</div>
+
+<script src="https://cdnjs.cloudflare.com/ajax/libs/three.js/r128/three.min.js"></script>
+<script src="https://cdn.jsdelivr.net/npm/three@0.128.0/examples/js/shaders/CopyShader.js"></script>
+<script src="https://cdn.jsdelivr.net/npm/three@0.128.0/examples/js/postprocessing/EffectComposer.js"></script>
+<script src="https://cdn.jsdelivr.net/npm/three@0.128.0/examples/js/postprocessing/ShaderPass.js"></script>
+<script src="https://cdn.jsdelivr.net/npm/three@0.128.0/examples/js/math/SimplexNoise.js"></script>
+<script src="https://cdn.jsdelivr.net/npm/three@0.128.0/examples/js/shaders/SSAOShader.js"></script>
+<script src="https://cdn.jsdelivr.net/npm/three@0.128.0/examples/js/postprocessing/SSAOPass.js"></script>
+<script src="https://cdn.jsdelivr.net/npm/three@0.128.0/examples/js/shaders/FXAAShader.js"></script>
+<script src="https://cdn.jsdelivr.net/npm/three@0.128.0/examples/js/shaders/LuminosityHighPassShader.js"></script>
+<script src="https://cdn.jsdelivr.net/npm/three@0.128.0/examples/js/postprocessing/UnrealBloomPass.js"></script>
+<script src="house-data.js"></script>
+<script>document.title = HOUSE.name + " walkthrough"; var h1 = document.querySelector("h1"); if (h1) h1.textContent = HOUSE.name;</script>
+<script src="app.js"></script>
+</body>
+</html>
