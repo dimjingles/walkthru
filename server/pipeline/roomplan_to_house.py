@@ -152,6 +152,12 @@ def convert(data: dict, name: str = "Scanned home") -> dict:
         L["walls"].append(hw)
         wall_index[w.get("id", hw["id"])] = (hw, w)
 
+    # walls scanned from both sides (one per room) come out as two parallel copies: merge them
+    merged_away = merge_duplicate_walls(levels)
+    for key, (hw, w) in list(wall_index.items()):
+        if hw["id"] in merged_away:
+            wall_index[key] = (merged_away[hw["id"]], w)
+
     # doors, windows, openings
     unplaced = 0
     for kind in ("doors", "windows", "openings"):
@@ -177,6 +183,20 @@ def convert(data: dict, name: str = "Scanned home") -> dict:
             else:
                 op.update(type="opening")
             hw.setdefault("open", []).append(op)
+
+    # the same door seen from both rooms: keep one
+    for L in levels.values():
+        for w in L["walls"]:
+            ops = sorted(w.get("open", []), key=lambda o: o["at"])
+            kept: list[dict] = []
+            for o in ops:
+                prev = kept[-1] if kept else None
+                if prev and prev["type"] == o["type"] and o["at"] < prev["at"] + prev["w"] * 0.5:
+                    prev["w"] = round(max(prev["at"] + prev["w"], o["at"] + o["w"]) - prev["at"], 2)
+                    continue
+                kept.append(o)
+            if kept:
+                w["open"] = kept
 
     # floors: rectangles around each floor surface (or one around all walls of a level)
     for f in data.get("floors", []):
@@ -246,7 +266,8 @@ def convert(data: dict, name: str = "Scanned home") -> dict:
     subtitle = f"{'One floor' if n == 1 else f'{n} floors'}, about {round(area, -1):,.0f} sq ft · from an iPhone scan"
     house = dict(
         name=name,
-        source=dict(kind="roomplan", walls=len(walls_in), unplacedOpenings=unplaced),
+        source=dict(kind="roomplan", walls=len(walls_in), unplacedOpenings=unplaced, sqft=round(area),
+                    warnings=([f"{unplaced} doors or windows could not be matched to a wall"] if unplaced else [])),
         colors=dict(wall=0xF4F2EE, exterior=0x7C8794, party=0x9A8F86, foundation=0x5A5F66, siding=0x9FAE8C,
                     trim=0xFFFFFF, cut=0x39424D, oak=0xD9B98A, slate=0x5B5F63, vinyl=0xCDB592, carpet=0xBDB9B1,
                     bathTile=0xE9E9E6, charcoal=0x3B3F46),
@@ -261,6 +282,51 @@ def convert(data: dict, name: str = "Scanned home") -> dict:
         rooms=rooms,
     )
     return house
+
+
+def merge_duplicate_walls(levels: dict) -> dict[str, dict]:
+    """Merge axis-aligned walls that lie on the same line (within 0.8 ft) and overlap or touch.
+    Returns {removed wall id: the wall it was merged into}."""
+    gone: dict[str, dict] = {}
+    for L in levels.values():
+        keep: list[dict] = []
+        for w in L["walls"]:
+            horiz = w["a"][1] == w["b"][1]
+            vert = w["a"][0] == w["b"][0]
+            target = None
+            if horiz or vert:
+                ax = 1 if horiz else 0          # the coordinate that is constant along the wall
+                run = 0 if horiz else 1
+                lo, hi = sorted((w["a"][run], w["b"][run]))
+                for k in keep:
+                    if (horiz and k["a"][1] == k["b"][1]) or (vert and k["a"][0] == k["b"][0]):
+                        if abs(k["a"][ax] - w["a"][ax]) < 0.8:
+                            klo, khi = sorted((k["a"][run], k["b"][run]))
+                            if lo <= khi + 0.3 and klo <= hi + 0.3:
+                                target = k
+                                break
+            if target is None:
+                keep.append(w)
+                continue
+            klo, khi = sorted((target["a"][run], target["b"][run]))
+            nlo, nhi = min(lo, klo), max(hi, khi)
+            line = round((target["a"][ax] + w["a"][ax]) / 2, 2)
+            # openings are measured from `a`; shift the target's if its start moved
+            shift = (klo - nlo) if (target["a"][run] <= target["b"][run]) else (nhi - khi)
+            for op in target.get("open", []):
+                op["at"] = round(op["at"] + shift, 2)
+            a, b = [0.0, 0.0], [0.0, 0.0]
+            a[ax] = b[ax] = line
+            if target["a"][run] <= target["b"][run]:
+                a[run], b[run] = nlo, nhi
+            else:
+                a[run], b[run] = nhi, nlo
+            target["a"], target["b"] = a, b
+            if "h" in target or "h" in w:
+                target["h"] = max(target.get("h", L["h"]), w.get("h", L["h"]))
+            gone[w["id"]] = target
+        L["walls"] = keep
+    return gone
 
 
 def nearest_wall(o: dict, walls, plan: Plan):

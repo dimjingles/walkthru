@@ -1,74 +1,122 @@
-"""Process one uploaded listing:
+"""Process one uploaded listing folder into everything the tour needs.
 
-  raw/                       what the phone uploaded (structure.json, rooms/*/room.json, frames, depth)
-  tour/house-data.js         editable floor-plan model for the web viewer
-  splat/transforms.json      posed photos ready for Gaussian splat training
-  splat/scene.ply            the trained splat (only when a GPU trainer is configured)
-  status.json                progress, shown on the listing page
-
-Splat training runs only when WALKTHRU_SPLAT_CMD is set, e.g. on a GPU box:
-  WALKTHRU_SPLAT_CMD='python simple_trainer.py default --data_dir {data} --result_dir {out} --max_steps 15000'
-(gsplat's examples/simple_trainer.py). In the prototype the cloud container has no GPU, so this
-step is skipped and the tour shows the floor-plan model only.
+  raw/  (input, what the phone uploaded)
+    structure.json            whole house from StructureBuilder (preferred)
+    rooms/*/room.json         per-room scans (used when the house couldn't be stitched)
+    rooms/*/frames.jsonl, frames/*.jpg, depth/*.bin
+    house.usdz
+  out/  (output)
+    tour/house.json           editable model (window.HOUSE format)
+    tour/house-data.js        the same, as the viewer loads it
+    floorplan.svg             2D plan with room names and sizes
+    cover.jpg                 the sharpest wide photo, for listing cards
+    house.usdz                copied through for Quick Look / AR
+    splat/transforms.json     posed photos for Gaussian splat training
+    splat/scene.ply           trained splat (only when a trainer command is configured)
 """
 from __future__ import annotations
 
 import json
-import os
 import shlex
+import shutil
 import subprocess
-import time
 from pathlib import Path
+from typing import Callable, Optional
 
-from . import frames_to_nerfstudio, roomplan_to_house
-
-
-def set_status(root: Path, **kw) -> dict:
-    p = root / "status.json"
-    st = json.loads(p.read_text()) if p.exists() else {}
-    st.update(kw, updated=time.time())
-    p.write_text(json.dumps(st, indent=1))
-    return st
+from pipeline import floorplan, frames_to_nerfstudio, roomplan_to_house
 
 
-def process(root: Path) -> dict:
-    raw = root / "raw"
-    meta = json.loads((root / "listing.json").read_text())
-    set_status(root, state="processing", step="floor plan")
-    (root / "tour").mkdir(exist_ok=True)
+def _noop(_: str) -> None:
+    pass
 
-    # 1. editable model from RoomPlan
+
+def load_scan(raw: Path) -> tuple[dict, list[str]]:
+    warnings: list[str] = []
     structure = raw / "structure.json"
     if structure.exists():
-        data = roomplan_to_house.load(structure)
-    else:
-        rooms = sorted(raw.glob("rooms/*/room.json"))
-        if not rooms:
-            return set_status(root, state="failed", error="No RoomPlan scan was uploaded")
-        data = roomplan_to_house.merge([roomplan_to_house.load(p) for p in rooms])
-    house = roomplan_to_house.convert(data, meta.get("address") or "Scanned home")
-    (root / "tour" / "house-data.js").write_text(roomplan_to_house.to_js(house))
-    summary = {"levels": len(house["levels"]), "walls": sum(len(L["walls"]) for L in house["levels"]),
-               "items": sum(len(L["furniture"]) for L in house["levels"]), "rooms": len(house["rooms"])}
+        return roomplan_to_house.load(structure), warnings
+    rooms = sorted(raw.glob("rooms/*/room.json"))
+    if not rooms:
+        raise ValueError("No room scans were uploaded. Scan at least one room and upload again.")
+    if len(rooms) > 1:
+        warnings.append("Rooms were scanned in separate sessions, so their positions may not line up exactly.")
+    return roomplan_to_house.merge([roomplan_to_house.load(p) for p in rooms]), warnings
 
-    # 2. posed photos for the photoreal tour
-    set_status(root, step="preparing photos", model=summary)
+
+def pick_cover(raw: Path) -> Optional[Path]:
+    """A level, well-lit frame from the middle of the biggest room's scan."""
+    best, best_score = None, -1.0
+    for log in raw.glob("rooms/*/frames.jsonl"):
+        lines = [json.loads(x) for x in log.read_text().splitlines() if x.strip()]
+        for f in lines[len(lines) // 4: len(lines) * 3 // 4 or None]:
+            t = f["transform"]
+            level = 1 - abs(t[9])               # camera's forward axis has little vertical tilt
+            light = min(1.0, (f.get("ambientLumens") or 500) / 1000)
+            score = level * 2 + light + len(lines) / 1000
+            p = log.parent / f["file"]
+            if score > best_score and p.exists():
+                best, best_score = p, score
+    return best
+
+
+def process(raw: Path, out: Path, title: str = "Scanned home", splat_cmd: str = "",
+            progress: Callable[[str], None] = _noop) -> dict:
+    out.mkdir(parents=True, exist_ok=True)
+    (out / "tour").mkdir(exist_ok=True)
+
+    progress("Building the floor plan model")
+    scan, warnings = load_scan(raw)
+    house = roomplan_to_house.convert(scan, title)
+    warnings += house["source"].get("warnings", [])
+    (out / "tour" / "house.json").write_text(json.dumps(house))
+    (out / "tour" / "house-data.js").write_text(roomplan_to_house.to_js(house))
+    (out / "floorplan.svg").write_text(floorplan.svg(house))
+
+    summary: dict = {
+        "levels": len(house["levels"]),
+        "walls": sum(len(L["walls"]) for L in house["levels"]),
+        "items": sum(len(L["furniture"]) for L in house["levels"]),
+        "rooms": [r["name"] for r in house["rooms"]],
+        "sqft": house["source"]["sqft"],
+        "floorplan": "floorplan.svg",
+        "model": "tour/house.json",
+    }
+    if (raw / "house.usdz").exists():
+        shutil.copyfile(raw / "house.usdz", out / "house.usdz")
+        summary["usdz"] = "house.usdz"
+
+    cover = pick_cover(raw)
+    if cover:
+        shutil.copyfile(cover, out / "cover.jpg")
+        summary["cover"] = "cover.jpg"
+
+    progress("Preparing photos for the photoreal tour")
     try:
-        splat_info = frames_to_nerfstudio.build(raw, root / "splat")
-    except ValueError as e:
-        splat_info = {"frames": 0, "note": str(e)}
+        photos = frames_to_nerfstudio.build(raw, out / "splat", copy_images=bool(splat_cmd))
+    except ValueError:
+        photos = {"frames": 0}
+        warnings.append("No photos were uploaded, so only the floor plan model is available.")
+    summary["photos"] = photos["frames"]
 
-    # 3. splat training (GPU only)
-    cmd = os.environ.get("WALKTHRU_SPLAT_CMD")
-    if cmd and splat_info.get("frames"):
-        set_status(root, step="training photoreal scene", photos=splat_info)
-        out = root / "splat" / "result"
-        r = subprocess.run(shlex.split(cmd.format(data=root / "splat", out=out)), capture_output=True, text=True)
+    summary["splat"] = False
+    if splat_cmd and photos["frames"] >= 20:
+        progress("Training the photoreal scene (about 20 to 40 minutes)")
+        result = out / "splat" / "result"
+        cmd = splat_cmd.format(data=out / "splat", out=result)
+        r = subprocess.run(shlex.split(cmd), capture_output=True, text=True)
         if r.returncode != 0:
-            return set_status(root, state="failed", error="splat training failed", log=r.stderr[-4000:])
-        splat_info["trained"] = True
-    else:
-        splat_info["trained"] = False
-        splat_info["why"] = "no GPU trainer configured" if not cmd else "no photo frames"
+            raise RuntimeError("splat training failed: " + r.stderr[-2000:])
+        plys = sorted(result.rglob("*.ply"), key=lambda p: p.stat().st_mtime)
+        if plys:
+            shutil.copyfile(plys[-1], out / "splat" / "scene.ply")
+            summary["splat"] = True
+        shutil.rmtree(result, ignore_errors=True)
+    elif photos["frames"] and photos["frames"] < 20:
+        warnings.append("Too few photos for a photoreal tour; scan rooms more slowly next time.")
 
-    return set_status(root, state="ready", step="done", model=summary, photos=splat_info)
+    # the training copy of the photos is only needed by the trainer
+    shutil.rmtree(out / "splat" / "images", ignore_errors=True)
+    shutil.rmtree(out / "splat" / "depth", ignore_errors=True)
+    summary["warnings"] = warnings
+    progress("Done")
+    return summary

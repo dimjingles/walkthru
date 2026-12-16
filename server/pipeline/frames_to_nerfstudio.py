@@ -60,7 +60,8 @@ def build(raw: Path, out: Path, copy_images: bool = True) -> dict:
         d = f.get("depth")
         if d and (room / d["file"]).exists():
             dname = f"{n:06d}.bin"
-            shutil.copyfile(room / d["file"], out / "depth" / dname)
+            if copy_images:
+                shutil.copyfile(room / d["file"], out / "depth" / dname)
             e["depth_file_path"] = f"depth/{dname}"
             e["depth_w"], e["depth_h"] = d["width"], d["height"]
             points += sample_points(room / d["file"], d["width"], d["height"], f, step=24)
