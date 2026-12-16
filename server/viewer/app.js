@@ -6,7 +6,9 @@
   if (!T || !H) { $('fail').hidden = false; return; }
 
   var C = H.colors;
-  var MOBILE = !!(window.matchMedia && window.matchMedia('(pointer: coarse)').matches) || Math.min(window.innerWidth, window.innerHeight) < 520;
+  var COARSE = !!(window.matchMedia && window.matchMedia('(pointer: coarse)').matches);
+  // inside the web app the frame can be small on a big screen, so only a touch screen counts as mobile there
+  var MOBILE = COARSE || (!/[?&]embed=1/.test(location.search) && Math.min(window.innerWidth, window.innerHeight) < 520);
   var EYE = 5.2, RADIUS = 0.4, FACE = { front: 0, right: 90, rear: 180, left: -90 };
   var deg = Math.PI / 180;
 
@@ -754,6 +756,117 @@
     var pm = new T.MeshStandardMaterial({ map: it.img ? imgTex(it.img) : artTex(it.palette || [0xcccccc], Math.round(it.at[0] * 13 + it.at[1] * 7 + 5)), roughness: 0.5 }); pm.envMapIntensity = 0.5;
     var m = new T.Mesh(new T.PlaneGeometry(w, h), pm); m.position.set(0, 0, 0.076); m.receiveShadow = true; g.add(m);
   };
+  /* ───────── products added from a store link ─────────
+     Items in HOUSE.myFurniture with type 'product' are drawn from their category and real size:
+     size = [width, depth, height] in feet, color = main colour, accent = legs/frame/second colour,
+     elev = height of the item's base above the floor (wall art: its centre), image = product photo (art, rugs). */
+  var imgCache = {};
+  function productTex(url) { if (!imgCache[url]) { imgCache[url] = imgTex(url); imgCache[url].wrapS = imgCache[url].wrapT = T.ClampToEdgeWrapping; } return imgCache[url]; }
+  function taper(g, x, z, h, c, t) { cyl(g, t * 0.5, t * 0.32, h, c, x, 0, z, 8); }
+  function sofaShape(g, w, d, h, c, a, armsOn, seats) {
+    var aw = armsOn ? Math.min(0.75, w * 0.12) : 0, seatH = Math.min(1.55, h * 0.58), backT = Math.min(0.8, d * 0.26), legH = Math.min(0.35, h * 0.13);
+    rbox(g, w, seatH - legH - 0.4, d, c, 0, legH, 0, 0.1);
+    rbox(g, w, h - legH, backT, c, 0, legH, -d / 2 + backT / 2, 0.18);
+    if (armsOn) [-1, 1].forEach(function (s) { rbox(g, aw, Math.max(0.6, h * 0.66 - legH), d, c, s * (w / 2 - aw / 2), legH, 0, 0.18); });
+    var n = seats || Math.max(1, Math.round((w - 2 * aw) / 2.6)), sw = (w - 2 * aw) / n;
+    for (var i = 0; i < n; i++) rbox(g, sw - 0.04, 0.42, d - backT - 0.05, c, -w / 2 + aw + sw * (i + 0.5), seatH - 0.42, backT / 2, 0.15);
+    legs(g, w - 0.3, d - 0.3, legH, a, 0.12);
+  }
+  function tableShape(g, w, d, h, c, a, round) {
+    var top = Math.min(0.14, h * 0.08);
+    if (round) { cyl(g, w / 2, w / 2, top, c, 0, h - top, 0, 40); cyl(g, w * 0.08, w * 0.16, h - top, a, 0, 0, 0, 16); cyl(g, w * 0.22, w * 0.24, 0.08, a, 0, 0, 0, 24); }
+    else { box(g, w, top, d, c, 0, h - top, 0); legs(g, w - 0.08, d - 0.08, h - top, a, Math.min(0.16, w * 0.06)); }
+  }
+  function caseShape(g, w, d, h, c, a, rows, cols, open) {
+    var legH = h > 3.5 ? 0.15 : 0.35, body = h - legH;
+    box(g, w, body, d, c, 0, legH, 0);
+    if (open) for (var r = 1; r < rows; r++) box(g, w - 0.12, 0.05, 0.02, 0x2a2622, 0, legH + body * r / rows, d / 2 - 0.02, { basic: true });
+    else for (var i = 0; i < rows; i++) for (var j = 0; j < cols; j++) {
+      var fw = w / cols - 0.06, fh = body / rows - 0.06, fx = -w / 2 + (j + 0.5) * w / cols, fy = legH + (i + 0.5) * body / rows;
+      box(g, fw, fh, 0.03, c, fx, fy - fh / 2, d / 2 + 0.005);
+      box(g, Math.min(0.5, fw * 0.3), 0.05, 0.06, a, fx, fy + (cols > 1 && rows === 1 ? 0 : fh * 0.25), d / 2 + 0.04);
+    }
+    legs(g, w - 0.1, d - 0.1, legH, a, 0.1);
+  }
+  var P = {
+    sofa: function (g, it, w, d, h, c, a) { sofaShape(g, w, d, h, c, a, it.arms !== false); },
+    sectional: function (g, it, w, d, h, c, a) {
+      var rd = Math.min(d, 3.3); sofaShape(g, w, rd, h, c, a, true);
+      var cw = Math.min(rd, w * 0.4), cg = new T.Group(); cg.position.set(it.flip ? -w / 2 + cw / 2 : w / 2 - cw / 2, 0, rd / 2 + (d - rd) / 2 - 0.02); g.add(cg);
+      rbox(cg, cw, 1.0, d - rd + 0.02, c, 0, 0.3, 0, 0.12); rbox(cg, cw - 0.1, 0.42, d - rd, c, 0, 1.1, 0, 0.15);
+    },
+    armchair: function (g, it, w, d, h, c, a) { sofaShape(g, w, d, h, c, a, true, 1); },
+    chair: function (g, it, w, d, h, c, a) {
+      var sh = Math.min(1.55, h * 0.55);
+      rbox(g, w, 0.22, d, c, 0, sh - 0.22, 0, 0.08); var b = rbox(g, w, h - sh, 0.18, c, 0, sh, -d / 2 + 0.09, 0.07); b.rotation.x = -0.08;
+      [[-1, -1], [1, -1], [-1, 1], [1, 1]].forEach(function (s) { taper(g, s[0] * (w / 2 - 0.1), s[1] * (d / 2 - 0.1), sh - 0.22, a, 0.12); });
+    },
+    stool: function (g, it, w, d, h, c, a) { cyl(g, w / 2, w / 2, 0.14, c, 0, h - 0.14, 0, 28); [0, 1, 2, 3].forEach(function (i) { var an = i * Math.PI / 2 + 0.78; taper(g, Math.cos(an) * w * 0.32, Math.sin(an) * w * 0.32, h - 0.14, a, 0.1); }); cyl(g, w * 0.34, w * 0.34, 0.04, a, 0, h * 0.3, 0, 24); },
+    ottoman: function (g, it, w, d, h, c, a) { if (it.round || Math.abs(w - d) < 0.05) { var m = lit(new T.Mesh(new T.CylinderGeometry(w / 2, w / 2, h, 36), fabric(c))); m.position.y = h / 2; g.add(m); } else { rbox(g, w, h - 0.25, d, c, 0, 0.25, 0, 0.15); legs(g, w - 0.2, d - 0.2, 0.25, a, 0.1); } },
+    bench: function (g, it, w, d, h, c, a) { box(g, w, 0.16, d, c, 0, h - 0.16, 0); legs(g, w - 0.1, d - 0.1, h - 0.16, a, 0.14); },
+    coffeeTable: function (g, it, w, d, h, c, a) { tableShape(g, w, d, h, c, a, it.round); if (!it.round) box(g, w - 0.3, 0.08, d - 0.3, c, 0, h * 0.25, 0); },
+    sideTable: function (g, it, w, d, h, c, a) { tableShape(g, w, d, h, c, a, it.round !== false && Math.abs(w - d) < 0.1); },
+    diningTable: function (g, it, w, d, h, c, a) { tableShape(g, w, d, h, c, a, it.round); },
+    desk: function (g, it, w, d, h, c, a) { tableShape(g, w, d, h, c, a); box(g, Math.min(1.6, w * 0.4), 0.45, d - 0.15, c, w / 2 - Math.min(1.6, w * 0.4) / 2 - 0.05, h - 0.6, 0); },
+    console: function (g, it, w, d, h, c, a) { tableShape(g, w, d, h, c, a); box(g, w - 0.2, 0.08, d - 0.1, c, 0, 0.6, 0); },
+    bed: function (g, it, w, d, h, c, a) {
+      var frameH = 1.0, bed = it.bedding || 0xf3f1ec;
+      box(g, w, frameH - 0.3, d, c, 0, 0.3, 0); legs(g, w - 0.2, d - 0.2, 0.3, a, 0.16);
+      rbox(g, w - 0.15, 0.8, d - 0.25, 0xffffff, 0, frameH - 0.05, 0.05, 0.18);
+      rbox(g, w + 0.1, 0.84, d * 0.7, bed, 0, frameH, d * 0.15 + 0.05, 0.2);
+      rbox(g, w, Math.max(2.5, h), 0.3, c, 0, 0, -d / 2 + 0.15, 0.08);
+      var n = w > 4 ? 2 : 1;
+      for (var i = 0; i < n; i++) { var x = n === 2 ? (i ? w / 4 : -w / 4) : 0, p = rbox(g, n === 2 ? w / 2 - 0.4 : w - 0.8, 0.5, 1.2, 0xffffff, x, frameH + 0.7, -d / 2 + 0.95, 0.2); p.rotation.x = -0.25; }
+    },
+    nightstand: function (g, it, w, d, h, c, a) { caseShape(g, w, d, h, c, a, 2, 1); },
+    dresser: function (g, it, w, d, h, c, a) { caseShape(g, w, d, h, c, a, Math.max(2, Math.round(h / 1.1)), w > 3.5 ? 2 : 1); },
+    sideboard: function (g, it, w, d, h, c, a) { caseShape(g, w, d, h, c, a, 1, Math.max(2, Math.round(w / 1.8))); },
+    bookcase: function (g, it, w, d, h, c, a) {
+      var t = 0.07; box(g, t, h, d, c, -w / 2 + t / 2, 0, 0); box(g, t, h, d, c, w / 2 - t / 2, 0, 0); box(g, w, t, d, c, 0, h - t, 0); box(g, w, 0.03, 0.03, c, 0, 0, -d / 2);
+      var n = Math.max(2, Math.round(h / 1.2)), r = rnd(Math.round(w * 100 + h * 7));
+      for (var i = 0; i < n; i++) { var y = i * (h - t) / n; box(g, w - 2 * t, t, d - 0.05, c, 0, y, 0); var x = -w / 2 + t + 0.05; while (x < w / 2 - 0.4 && r() < 0.93) { var bw = 0.08 + r() * 0.12, bh = Math.min((h - t) / n - 0.15, 0.6 + r() * 0.35); box(g, bw, bh, d * 0.75, [0x6b4a3a, 0xd8cdb8, 0x3d4a5c, 0x9a3b2f, 0xe6e1d4][Math.floor(r() * 5)], x + bw / 2, y + t, 0); x += bw + 0.01; } }
+    },
+    tv: function (g, it, w, d, h, c) { box(g, w, h, 0.12, 0x111214, 0, it.elev ? 0 : 0.6, 0); if (!it.elev) { box(g, w * 0.3, 0.05, 0.7, 0x222326, 0, 0, 0); box(g, 0.2, 0.6, 0.1, 0x222326, 0, 0, -0.05); } },
+    floorLamp: function (g, it, w, d, h, c, a) { var sr = Math.min(w, 1.6) / 2; cyl(g, sr * 0.7, sr * 0.75, 0.07, a, 0, 0, 0, 24); cyl(g, 0.04, 0.04, h - 1.0, a, 0, 0.07, 0, 8); cyl(g, sr * 0.7, sr, 1.0, c, 0, h - 1.0, 0, 28, { basic: true }); },
+    tableLamp: function (g, it, w, d, h, c, a) { var sr = Math.min(w, 1.6) / 2; cyl(g, sr * 0.35, sr * 0.5, h * 0.5, a, 0, 0, 0, 24); cyl(g, sr * 0.65, sr, h * 0.45, c, 0, h * 0.55, 0, 28, { basic: true }); },
+    pendant: function (g, it, w, d, h, c, a, L) {
+      var ceil = (L && L.h) || 8, hang = it.hang !== undefined ? it.hang : Math.max(0.8, ceil - 6.8 - h), y = ceil - hang - h;
+      cyl(g, 0.012, 0.012, hang, 0x2a2a2a, 0, y + h, 0, 6); cyl(g, 0.22, 0.22, 0.05, a, 0, ceil - 0.05, 0, 16);
+      if (w > d * 2) { rbox(g, w, h, d, c, 0, y, 0, Math.min(0.15, d / 3)).material = new T.MeshStandardMaterial({ color: lin(c), roughness: 1, emissive: lin(0xffdfa8), emissiveIntensity: 0.3 }); }
+      else { var m = new T.Mesh(new T.CylinderGeometry(w * 0.32, w / 2, h, 40, 1, true), new T.MeshStandardMaterial({ color: lin(c), roughness: 0.8, side: T.DoubleSide, emissive: lin(0xffdfa8), emissiveIntensity: 0.25 })); m.position.y = y + h / 2; g.add(m); ball(g, Math.min(w, h) * 0.18, 0xfff6e0, 0, y + h * 0.35, 0, { basic: true }); }
+    },
+    wallLight: function (g, it, w, d, h, c, a) { var y = it.elev || 5.5; box(g, 0.3, 0.5, 0.06, a, 0, y - 0.25, 0.03); cyl(g, w * 0.3, w / 2, h, c, 0, y - h / 2, d / 2, 24, { basic: true }); },
+    art: function (g, it, w, d, h, c) {
+      var y = it.elev || 5; box(g, w, h, Math.max(0.05, d), it.accent !== undefined ? it.accent : 0x1b1b1d, 0, y - h / 2, Math.max(0.05, d) / 2);
+      var pm = new T.MeshStandardMaterial({ map: it.image ? productTex(it.image) : artTex([c, 0xeeeeee, 0x333333], Math.round(w * 97)), roughness: 0.6 }), m = new T.Mesh(new T.PlaneGeometry(w - 0.14, h - 0.14), pm);
+      m.position.set(0, y, Math.max(0.05, d) + 0.002); m.receiveShadow = true; g.add(m);
+    },
+    mirror: function (g, it, w, d, h, c, a) {
+      var y = it.elev || (h > 5 ? h / 2 + 0.05 : 5), round = it.round || Math.abs(w - h) < 0.1;
+      if (round) { var f = cyl(g, w / 2, w / 2, 0.06, a, 0, 0, 0, 48); f.rotation.x = Math.PI / 2; f.position.set(0, y, 0.03); var gl = cyl(g, w / 2 - 0.08, w / 2 - 0.08, 0.02, 0xd4dee4, 0, 0, 0, 48, { basic: true }); gl.rotation.x = Math.PI / 2; gl.position.set(0, y, 0.07); }
+      else { box(g, w, h, 0.06, a, 0, y - h / 2, 0.03); box(g, w - 0.16, h - 0.16, 0.02, 0xd4dee4, 0, y - h / 2 + 0.08, 0.07, { basic: true }); }
+    },
+    rug: function (g, it, w, d, h, c, a) {
+      var m = new T.Mesh(new T.BoxGeometry(w, 0.04, d), it.image ? new T.MeshStandardMaterial({ map: productTex(it.image), roughness: 1 }) : new T.MeshStandardMaterial({ map: rugTex({ size: [w, d], color: c, border: a, style: it.pattern || 'persian' }), roughness: 1 }));
+      m.position.y = 0.02; m.receiveShadow = true; g.add(m);
+    },
+    plant: function (g, it, w, d, h, c, a) {
+      var pr = Math.min(w, d) * 0.3, ph = Math.min(1.2, h * 0.25); cyl(g, pr, pr * 0.8, ph, a, 0, 0, 0, 20);
+      var r = rnd(Math.round(w * 50 + h * 30));
+      for (var i = 0; i < 14; i++) { var b = ball(g, Math.max(0.15, w * 0.16) * (0.7 + r() * 0.6), [0x4f7a45, 0x3d6639, 0x5c8a4c][i % 3], (r() - 0.5) * w * 0.7, ph + 0.2 + r() * (h - ph - 0.4), (r() - 0.5) * d * 0.7); b.scale.set(1, 0.6 + r() * 0.5, 1); }
+    },
+    curtains: function (g, it, w, d, h, c, a) { box(g, w + 0.4, 0.06, 0.06, a, 0, h + (it.elev || 0) - 0.1, 0.25); for (var i = 0; i < 2; i++) { var m = new T.Mesh(new T.BoxGeometry(w * 0.28, h, 0.12), fabric(c)); m.position.set((i ? 1 : -1) * (w / 2 - w * 0.12), (it.elev || 0) + h / 2 - 0.15, 0.25); lit(m); g.add(m); } },
+    appliance: function (g, it, w, d, h, c, a) { box(g, w, h, d, c, 0, 0, 0); box(g, w - 0.1, 0.04, 0.03, a, 0, h * 0.7, d / 2 + 0.01); box(g, 0.06, h * 0.25, 0.08, a, w / 2 - 0.2, h * 0.4, d / 2 + 0.04); },
+    decor: function (g, it, w, d, h, c) { if (Math.abs(w - d) < 0.1) cyl(g, w * 0.4, w / 2, h, c, 0, it.elev || 0, 0, 24); else rbox(g, w, h, d, c, 0, it.elev || 0, 0, Math.min(0.08, h / 3, w / 3)); }
+  };
+  P.chandelier = P.pendant; P.storage = P.sideboard; P.media = P.sideboard; P.cabinet = P.sideboard; P.loveseat = P.sofa; P.barStool = P.stool; P.shelf = P.bookcase; P.lighting = P.tableLamp;
+  var ELEV_INSIDE = { art: 1, mirror: 1, wallLight: 1, curtains: 1, decor: 1 };
+  var PRODUCT_FLAT = { rug: 1, art: 1, mirror: 1, pendant: 1, chandelier: 1, wallLight: 1, curtains: 1 };
+  F.product = function (g, it, L) {
+    var s = it.size || [2, 2, 2], fn = P[it.category] || P.decor, c = it.color !== undefined ? it.color : 0xb8b2a8, a = it.accent !== undefined ? it.accent : 0x3a2e26;
+    var sub = new T.Group(); fn(sub, it, Math.max(0.1, s[0]), Math.max(0.05, s[1]), Math.max(0.03, s[2]), c, a, L); g.add(sub);
+    if (it.elev && !ELEV_INSIDE[it.category]) sub.position.y = it.elev;   // e.g. a table lamp standing on a nightstand
+  };
   var WALL_MOUNTED = { art: 1, mirror: 1, hooks: 1, backsplash: 1 };
   var NOT_SOLID = { backsplash: 1, rug: 1, art: 1, mirror: 1, hooks: 1, pendant: 1, scallopPendant: 1, uppers: 1, microwave: 1, shelves: 1, wallSink: 1 }, furnRects = [];
   function buildFurniture(it, g, L, yBase) {
@@ -761,10 +874,10 @@
     var fg = new T.Group();
     fn(fg, it, L);
     fg.position.set(it.at[0], yBase + (WALL_MOUNTED[it.type] ? it.y : 0), -it.at[1]);
-    fg.rotation.y = (FACE[it.face] || 0) * deg;
+    fg.rotation.y = (typeof it.face === 'number' ? it.face : FACE[it.face] || 0) * deg;
     fg.userData.label = it.name; fg.userData.item = it; pickables.push(fg);
     g.add(fg);
-    if (!L.site && !NOT_SOLID[it.type]) {
+    if (!L.site && !NOT_SOLID[it.type] && !(it.type === 'product' && PRODUCT_FLAT[it.category])) {
       fg.updateMatrixWorld(true); var bb = new T.Box3().setFromObject(fg);
       if (bb.max.y - bb.min.y > 0.9) furnRects.push({ x0: bb.min.x + 0.12, x1: bb.max.x - 0.12, d0: -bb.max.z + 0.12, d1: -bb.min.z - 0.12, y0: bb.min.y, y1: bb.max.y, g: g });
     }
@@ -843,7 +956,14 @@
   var keys = {}, pad = { f: 0, t: 0 };
   var levelIds = H.levels.map(function (L) { return L.id; });
 
-  function levelOfFeet(f) { return f < -5.8 ? 'lower' : f < 5 ? 'main' : 'second'; }
+  var CLASSIC = ['lower', 'main', 'second'].every(function (id) { return levelIds.indexOf(id) >= 0; });
+  var byY = H.levels.slice().sort(function (a, b) { return a.y - b.y; });
+  function levelOfFeet(f) {
+    if (CLASSIC) return f < -5.8 ? 'lower' : f < 5 ? 'main' : 'second';
+    var id = byY[0].id;   // scanned homes: the highest floor at or a little below the feet
+    for (var i = 1; i < byY.length; i++) if (f >= byY[i].y - 0.35 * (byY[i].y - byY[i - 1].y)) id = byY[i].id;
+    return id;
+  }
   function goTo(x, d, y, yawDeg) {
     var gy = groundAt(x, d, y + 0.6); if (gy === null) return false;
     me.x = x; me.d = d; me.feet = gy; if (yawDeg !== undefined) { me.yaw = yawDeg * deg; me.pitch = -0.05; }
@@ -915,7 +1035,7 @@
     LM.info = list.length + ' meshes, ' + charts.length + ' charts, ' + dens.toFixed(1) + ' texels/ft';
   }
   function loadLightmap() {
-    if (window.__noLightmap) return;
+    if (window.__noLightmap || !H.lightmaps) return;   // baked light only exists for hand-built models that list it (HOUSE.lightmaps)
     var f = furnish;
     if (LM.texs[f]) { LM.tex = LM.texs[f]; setBaked(LM.want); return; }
     if (LM.texs[f] === false) { LM.tex = null; setBaked(LM.want); return; }
@@ -1367,6 +1487,143 @@
   function hashMode() { return location.hash === '#dollhouse' ? 'orbit' : location.hash === '#photos' ? 'photo' : 'walk'; }
   setMode(hashMode());
   window.addEventListener('hashchange', function () { setMode(hashMode()); });
-  window.__house = { scene: scene, sky: sky, setGame: function (on) { game = on; document.body.dataset.game = on ? '1' : '0'; freeSpot(); }, sim: function (sec) { keys.KeyW = true; for (var i = 0; i < sec * 60; i++) step(1 / 60); keys.KeyW = false; return [me.x.toFixed(1), me.d.toFixed(1), me.feet.toFixed(2)].join(' '); }, me: me, orbit: orbit, goRoom: goRoom, setMode: setMode, pano: pano, showPano: showPano, LM: LM, setBaked: setBaked, setFurnish: setFurnish, setMeasures: setMeasures, setShow: function (i) { showUpTo = i; applyVisibility(); syncFloorButtons(); } };
+  /* ───────── embedding and furnishing (Walkthru app) ─────────
+     The web app loads this page in an iframe (?embed=1) and talks to it with postMessage:
+       to the viewer:   {type: 'setItems', items}  {type: 'select', id}  {type: 'place', id}  {type: 'focus', id}
+                        {type: 'setMode', mode: walk|orbit|plan|photo|measure}  {type: 'goRoom', name}  {type: 'showFloor', index}
+                        {type: 'setFurnish', value}  {type: 'setEdit', on}  {type: 'snapshot', id}
+       from the viewer: {type: 'ready', rooms, levels, photos, measures}  {type: 'selected', id}  {type: 'moved', id, at, level, room}
+                        {type: 'placed', id, at, level, room}  {type: 'mode', mode}  {type: 'snapshot', id, dataUrl}
+     Every message carries source: 'walkthru-viewer'. Only same-origin parents may change the model. */
+  var EMBED = /[?&]embed=1/.test(location.search);
+  var ED = { edit: false, sel: null, placing: null, drag: null, box: null };
+  var levelById = {}; H.levels.forEach(function (L) { levelById[L.id] = L; });
+  function send(type, o) { if (window.parent !== window) { o = o || {}; o.type = type; o.source = 'walkthru-viewer'; window.parent.postMessage(o, location.origin === 'null' ? '*' : location.origin); } }
+  function levelAtY(y) { var best = null; H.levels.forEach(function (L) { if (y >= L.y - 0.7 && (!best || L.y > best.y)) best = L; }); return best || H.levels[0]; }
+  function roomAt(levelId, x, d) {
+    var best = null, bd = 1e9;
+    H.rooms.forEach(function (r) { if (r.level !== levelId) return; var p = r.label || r.at, dd = Math.hypot(p[0] - x, p[1] - d); if (dd < bd) { bd = dd; best = r; } });
+    return best ? best.name : '';
+  }
+  function disposeTree(o) { o.traverse(function (c) { if (c.geometry) c.geometry.dispose(); }); }
+  function rebuildMine() {
+    mineGroups.forEach(function (mg) {
+      while (mg.children.length) { var c = mg.children.pop(); var k = pickables.indexOf(c); if (k >= 0) pickables.splice(k, 1); disposeTree(c); }
+    });
+    furnRects = furnRects.filter(function (r) { return mineGroups.indexOf(r.g) < 0; });
+    (H.myFurniture || []).forEach(function (it) { var L = levelById[it.level]; if (L && it.at) buildFurniture(it, mineByLevel[L.id], L, L.y); });
+    needShadow = true; wantProbe = true; freeSpot(); outline();
+  }
+  function groupOf(id) { var f = null; mineGroups.forEach(function (mg) { mg.children.forEach(function (c) { if (c.userData.item && c.userData.item.id === id) f = c; }); }); return f; }
+  function outline() {
+    if (ED.box) { scene.remove(ED.box); ED.box.geometry.dispose(); ED.box = null; }
+    var g = ED.sel && groupOf(ED.sel); if (!g) return;
+    ED.box = new T.BoxHelper(g, 0xe2a93c); ED.box.material.depthTest = false; ED.box.material.transparent = true; ED.box.renderOrder = 999; scene.add(ED.box);
+  }
+  function select(id, quiet) { ED.sel = id || null; outline(); if (!quiet) send('selected', { id: ED.sel }); }
+  function pickMine(e) {
+    setNdc(e); ray.setFromCamera(ndc, camera);
+    var hits = ray.intersectObjects(mineGroups, true);
+    for (var i = 0; i < hits.length; i++) {
+      var o = hits[i].object; if (!isShown(o)) continue;
+      while (o && !(o.userData.item && o.parent && mineGroups.indexOf(o.parent) >= 0)) o = o.parent;
+      if (o) return { group: o, point: hits[i].point };
+    }
+    return null;
+  }
+  function floorPoint(e, y) {
+    setNdc(e); ray.setFromCamera(ndc, camera);
+    var pl = new T.Plane(new T.Vector3(0, 1, 0), -y), p = new T.Vector3();
+    return ray.ray.intersectPlane(pl, p) ? p : null;
+  }
+  function snap(v) { return Math.round(v * 12) / 12; }  // to the inch
+  canvas.addEventListener('pointerdown', function (e) {
+    if (!ED.edit || game || mode === 'photo' || e.button === 2) return;
+    if (ED.placing) {
+      var f = pickFloor(e); if (!f) return;
+      var it = (H.myFurniture || []).filter(function (q) { return q.id === ED.placing; })[0]; ED.placing = null; canvas.style.cursor = '';
+      if (!it) return;
+      var L = levelAtY(f.y); it.level = L.id; it.at = [snap(f.x), snap(f.d)];
+      rebuildMine(); select(it.id, true);
+      send('placed', { id: it.id, at: it.at, level: it.level, room: roomAt(L.id, f.x, f.d) });
+      e.stopImmediatePropagation(); return;
+    }
+    var hit = pickMine(e);
+    if (!hit) { if (ED.sel && mode === 'orbit') select(null); return; }
+    var item = hit.group.userData.item; select(item.id);
+    var y0 = levelById[item.level].y, p = floorPoint(e, y0);
+    if (!p) return;
+    ED.drag = { id: e.pointerId, group: hit.group, item: item, dx: hit.group.position.x - p.x, dz: hit.group.position.z - p.z, y0: y0, moved: false };
+    canvas.setPointerCapture(e.pointerId);
+    e.stopImmediatePropagation();
+  }, true);
+  canvas.addEventListener('pointermove', function (e) {
+    var dr = ED.drag; if (!dr || e.pointerId !== dr.id) return;
+    e.stopImmediatePropagation();
+    var p = floorPoint(e, dr.y0); if (!p) return;
+    dr.group.position.x = snap(p.x + dr.dx); dr.group.position.z = -snap(-(p.z + dr.dz)); dr.moved = true;
+    if (ED.box) ED.box.update();
+  }, true);
+  function endDrag(e) {
+    var dr = ED.drag; if (!dr || e.pointerId !== dr.id) return;
+    ED.drag = null; e.stopImmediatePropagation();
+    if (!dr.moved) return;
+    dr.item.at = [dr.group.position.x, -dr.group.position.z];
+    rebuildMine();
+    send('moved', { id: dr.item.id, at: dr.item.at, level: dr.item.level, room: roomAt(dr.item.level, dr.item.at[0], dr.item.at[1]) });
+  }
+  canvas.addEventListener('pointerup', endDrag, true); canvas.addEventListener('pointercancel', endDrag, true);
+  function focusItem(id) {
+    var it = (H.myFurniture || []).filter(function (q) { return q.id === id; })[0]; if (!it || !it.at) return;
+    var i = levelIds.indexOf(it.level);
+    if (mode !== 'orbit') setMode('orbit');
+    showUpTo = i; applyVisibility(); syncFloorButtons();
+    orbit.tx = it.at[0]; orbit.td = it.at[1]; orbit.ty = levelById[it.level].y + 2; orbit.dist = Math.min(orbit.dist, 38);
+    select(id, true);
+  }
+  function planView(i) {
+    setMode('orbit'); orbit.pol = 0.08; orbit.az = 0;
+    if (i !== undefined) { showUpTo = i; applyVisibility(); syncFloorButtons(); }
+    var L = H.levels[Math.min(showUpTo, H.levels.length - 1)]; orbit.ty = L.y;
+  }
+  function snapshot() {
+    try { renderer.render(scene, camera); if (hq && post) post.comp.render(); return canvas.toDataURL('image/jpeg', 0.85); } catch (e) { return null; }
+  }
+  window.addEventListener('message', function (e) {
+    var m = e.data; if (!m || typeof m !== 'object' || e.source !== window.parent) return;
+    if (e.origin !== location.origin) return;
+    switch (m.type) {
+      case 'setItems':
+        H.myFurniture = (m.items || []).filter(function (it) { return it && it.id && it.type; });
+        if (LM.on && furnish === 'mine') setBaked(false);
+        LM.texs.mine = false; rebuildMine(); if (furnish !== 'mine' && m.show !== false) setFurnish('mine');
+        break;
+      case 'select': select(m.id, true); break;
+      case 'focus': focusItem(m.id); break;
+      case 'place': ED.placing = m.id; canvas.style.cursor = 'copy'; if (mode === 'photo') setMode('orbit'); break;
+      case 'cancelPlace': ED.placing = null; canvas.style.cursor = ''; break;
+      case 'setEdit': ED.edit = !!m.on; if (!ED.edit) { ED.placing = null; select(null, true); } break;
+      case 'setMode': if (m.mode === 'plan') planView(m.floor); else setMode(m.mode); send('mode', { mode: m.mode }); break;
+      case 'goRoom': goRoom(m.name); break;
+      case 'showFloor':
+        if (mode === 'walk') goRoom(defaultSpot[levelIds[m.index]]); else { showUpTo = m.index; applyVisibility(); if (orbit.pol < 0.1) orbit.ty = H.levels[Math.min(m.index, H.levels.length - 1)].y; }
+        syncFloorButtons(); break;
+      case 'setFurnish': setFurnish(m.value); break;
+      case 'setQuality': setQuality(!!m.on); break;
+      case 'snapshot': send('snapshot', { id: m.id, dataUrl: snapshot() }); break;
+    }
+  });
+  window.addEventListener('keydown', function (e) {
+    if (!ED.edit || !ED.sel || /INPUT|SELECT|TEXTAREA/.test(e.target.tagName)) return;
+    if (e.code === 'Escape') select(null);
+    else if (e.code === 'KeyR' || e.code === 'Delete' || e.code === 'Backspace') send('key', { id: ED.sel, key: e.code, shift: e.shiftKey });
+  });
+  if (EMBED) document.body.classList.add('embed');
+  send('ready', {
+    rooms: H.rooms.map(function (r) { return { name: r.name, level: r.level }; }),
+    levels: H.levels.map(function (L) { return { id: L.id, name: L.name, h: L.h }; }),
+    photos: photoRooms.length > 0, measures: measItems.length > 0, mobile: MOBILE
+  });
+  window.__house = { scene: scene, camera: camera, sky: sky, setGame: function (on) { game = on; document.body.dataset.game = on ? '1' : '0'; freeSpot(); }, sim: function (sec) { keys.KeyW = true; for (var i = 0; i < sec * 60; i++) step(1 / 60); keys.KeyW = false; return [me.x.toFixed(1), me.d.toFixed(1), me.feet.toFixed(2)].join(' '); }, me: me, orbit: orbit, goRoom: goRoom, setMode: setMode, pano: pano, showPano: showPano, LM: LM, setBaked: setBaked, setFurnish: setFurnish, setMeasures: setMeasures, rebuildMine: rebuildMine, select: select, ED: ED, setShow: function (i) { showUpTo = i; applyVisibility(); syncFloorButtons(); } };
   requestAnimationFrame(frame);
 })();
