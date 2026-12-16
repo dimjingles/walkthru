@@ -68,14 +68,24 @@ enum RoomPlanExport {
     }
 }
 
-/// Stitches all rooms scanned in one session into a single house and writes it to the listing folder.
+/// Stitches all scanned rooms into a single house and writes it to the listing folder.
 enum HouseExport {
+    /// Rooms saved on disk (capturedroom.json), in scan order, skipping demo rooms.
+    static func savedRooms(in folder: URL, rooms: [RoomRecord]) -> [CapturedRoom] {
+        rooms.compactMap { r in
+            guard !r.isDemo, let data = try? Data(contentsOf: folder.appendingPathComponent(r.folder).appendingPathComponent("capturedroom.json")) else { return nil }
+            return try? JSONDecoder().decode(CapturedRoom.self, from: data)
+        }
+    }
+
     static func build(rooms: [CapturedRoom], to folder: URL) async throws -> CapturedStructure {
         let builder = StructureBuilder(options: [.beautifyObjects])
         let structure = try await builder.capturedStructure(from: rooms)
-        try structure.export(to: folder.appendingPathComponent("house.usdz"))
+        let usdz = folder.appendingPathComponent("house.usdz")
+        try? FileManager.default.removeItem(at: usdz)
+        try structure.export(to: usdz)
         try RoomPlanExport.json(rooms: rooms, structure: structure)
-            .write(to: folder.appendingPathComponent("structure.json"))
+            .write(to: folder.appendingPathComponent("structure.json"), options: .atomic)
         return structure
     }
 }

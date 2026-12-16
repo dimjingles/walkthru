@@ -19,6 +19,9 @@ targets:
       path: Walkthru/Info.plist
       properties:
         CFBundleDisplayName: Walkthru
+        CFBundleShortVersionString: "0.2.0"
+        CFBundleVersion: "2"
+        ITSAppUsesNonExemptEncryption: false
         UILaunchScreen: {}
         UIRequiredDeviceCapabilities: [arkit]
         UISupportedInterfaceOrientations: [UIInterfaceOrientationPortrait]

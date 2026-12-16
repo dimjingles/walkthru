@@ -1,0 +1,23 @@
+# Local production-like stack:  docker compose up --build
+# API on http://localhost:8000, a separate processing worker, Postgres, and files on a volume.
+services:
+  db:
+    image: postgres:16
+    environment: { POSTGRES_USER: walkthru, POSTGRES_PASSWORD: walkthru, POSTGRES_DB: walkthru }
+    volumes: [pgdata:/var/lib/postgresql/data]
+  api:
+    build: { context: ., dockerfile: server/Dockerfile }
+    ports: ["8000:8000"]
+    environment: &env
+      DATABASE_URL: postgresql+psycopg://walkthru:walkthru@db/walkthru
+      WALKTHRU_INLINE_WORKER: "0"
+      WALKTHRU_PUBLIC_URL: http://localhost:8000
+    volumes: [files:/data]
+    depends_on: [db]
+  worker:
+    build: { context: ., dockerfile: server/Dockerfile }
+    command: ["python", "-m", "app.worker"]
+    environment: *env
+    volumes: [files:/data]
+    depends_on: [db]
+volumes: { pgdata: {}, files: {} }
