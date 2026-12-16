@@ -16,6 +16,7 @@
 """
 from __future__ import annotations
 
+import hashlib
 import json
 import shlex
 import shutil
@@ -35,7 +36,12 @@ def load_scan(raw: Path) -> tuple[dict, list[str]]:
     structure = raw / "structure.json"
     if structure.exists():
         return roomplan_to_house.load(structure), warnings
-    rooms = sorted(raw.glob("rooms/*/room.json"))
+    rooms, seen = [], set()
+    for p in sorted(raw.glob("rooms/*/room.json")):
+        digest = hashlib.sha256(p.read_bytes()).hexdigest()
+        if digest not in seen:          # the same scan twice (e.g. demo rooms) would be merged on top of itself
+            seen.add(digest)
+            rooms.append(p)
     if not rooms:
         raise ValueError("No room scans were uploaded. Scan at least one room and upload again.")
     if len(rooms) > 1:

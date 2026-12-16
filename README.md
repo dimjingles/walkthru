@@ -48,7 +48,7 @@ API docs at `/docs` when running. Main endpoints (all under `/api/v1`, Bearer to
 | `POST/DELETE listings/{id}/share`, `POST listings/{id}/reprocess` | share link, rerun processing |
 | `GET public/{token}`, `GET public/{token}/model`, `GET public` | what clients see, no sign-in |
 
-Tours: `/t/{share_token}/` (anyone with the link), `/tours/{id}/` (owner, or public listings).
+Tours: `/t/{share_token}/` (anyone with the link), `/tours/{id}/?key=...` (owner link from `viewer_url`, expires in 24 h), or public listings.
 
 Processing (`server/pipeline/`): RoomPlan scan to editable house model (squares up the scan, merges
 walls scanned from both sides, attaches doors and windows, furniture, named rooms, multi-floor),
@@ -76,6 +76,7 @@ python3 -m venv .venv && .venv/bin/pip install -r requirements-dev.txt
 | `DATABASE_URL` | SQLite in `WALKTHRU_DATA` | e.g. `postgresql+psycopg://user:pass@host/db` |
 | `WALKTHRU_DATA` | `./data` | local files and SQLite |
 | `WALKTHRU_STORAGE` | `local` | `s3` for Cloudflare R2 / S3 (`WALKTHRU_S3_BUCKET`, `WALKTHRU_S3_ENDPOINT`, AWS_* keys) |
+| `WALKTHRU_SECRET` | key file in `WALKTHRU_DATA` | signs owners' tour links (`?key=`, 24 h) |
 | `WALKTHRU_PUBLIC_URL` | `http://localhost:8000` | used in share links |
 | `WALKTHRU_INLINE_WORKER` | `1` | `0` when running `python -m app.worker` separately |
 | `WALKTHRU_SPLAT_CMD` | empty | splat trainer command with `{data}` and `{out}` |

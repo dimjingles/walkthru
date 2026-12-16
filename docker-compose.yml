@@ -12,6 +12,7 @@ services:
       DATABASE_URL: postgresql+psycopg://walkthru:walkthru@db/walkthru
       WALKTHRU_INLINE_WORKER: "0"
       WALKTHRU_PUBLIC_URL: http://localhost:8000
+      WALKTHRU_SECRET: change-me-in-production
     volumes: [files:/data]
     depends_on: [db]
   worker:

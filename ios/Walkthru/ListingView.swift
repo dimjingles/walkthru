@@ -8,6 +8,7 @@ struct ListingView: View {
     @EnvironmentObject var store: ListingStore
     @EnvironmentObject var api: APIClient
     @EnvironmentObject var uploads: UploadManager
+    @Environment(\.openURL) private var openURL
     @StateObject private var scan = HouseScan()
     @State private var choosingRoom = false
     @State private var customName = ""
@@ -27,7 +28,8 @@ struct ListingView: View {
                 StatusSection(listing: listing, progress: uploads.progress[listingId], preparing: preparing,
                               onUpload: { Task { await finishAndUpload() } },
                               onCancel: { uploads.cancel(listingId) },
-                              onShare: { Task { await share() } })
+                              onShare: { Task { await share() } },
+                              onOpenTour: { Task { await openTour() } })
 
                 Section {
                     Button { editingDetails = true } label: {
@@ -193,6 +195,16 @@ struct ListingView: View {
         }
     }
 
+    /// The tour link carries a key that expires (24 h by default), so fetch a fresh one before opening it.
+    private func openTour() async {
+        await refreshRemote()
+        guard let v = listing?.viewerURL.flatMap(URL.init(string:)) else {
+            errorText = "Couldn't reach the server to open the tour. Check your connection and try again."
+            return
+        }
+        openURL(v)
+    }
+
     private func pollWhileProcessing() async {
         while !Task.isCancelled, let l = listing, l.uploadState == .uploaded,
               l.remoteStatus == "processing" || l.remoteStatus == "uploading" {
@@ -231,7 +243,7 @@ struct StatusSection: View {
     let onUpload: () -> Void
     let onCancel: () -> Void
     let onShare: () -> Void
-    @Environment(\.openURL) private var openURL
+    let onOpenTour: () -> Void
 
     var body: some View {
         Section {
@@ -251,8 +263,8 @@ struct StatusSection: View {
                 Label(listing.statusText, systemImage: icon).foregroundStyle(color)
                 if let e = listing.remoteError { Text(e).font(.footnote).foregroundStyle(.red) }
                 if listing.remoteStatus == "ready" && listing.uploadState == .uploaded {
-                    if let v = listing.viewerURL.flatMap(URL.init(string:)) {
-                        Button { openURL(v) } label: { Label("Open the tour", systemImage: "safari") }
+                    if listing.viewerURL != nil {
+                        Button(action: onOpenTour) { Label("Open the tour", systemImage: "safari") }
                     }
                     Button(action: onShare) { Label("Share with clients", systemImage: "square.and.arrow.up") }
                 } else if !listing.rooms.isEmpty && listing.uploadState != .uploaded {

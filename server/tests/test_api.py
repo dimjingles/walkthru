@@ -94,6 +94,17 @@ def test_full_flow(client):
     assert client.get(f"/tours/{lid}/house-data.js").status_code == 404          # private, no token
     assert "window.HOUSE" in client.get(f"/tours/{lid}/house-data.js", headers=h).text
 
+    # the viewer_url carries a signed key, so the owner's link opens in any browser with no sign-in
+    from urllib.parse import parse_qs, urlsplit
+    from app.listings_common import view_key
+    key = parse_qs(urlsplit(l["viewer_url"]).query)["key"][0]
+    page = client.get(f"/tours/{lid}/?key={key}").text
+    assert f'src="house-data.js?key={key}"' in page
+    assert "window.HOUSE" in client.get(f"/tours/{lid}/house-data.js?key={key}").text
+    assert client.get(f"/tours/{lid}/house-data.js?key={view_key('someotherid')}").status_code == 404
+    assert client.get(f"/tours/{lid}/house-data.js?key={view_key(lid, at=0)}").status_code == 404   # expired
+    assert 'src="house-data.js"' in client.get(f'/tours/{lid}/?key="><script>x</script>').text      # not echoed
+
     # sharing
     s = client.post(f"/api/v1/listings/{lid}/share", headers=h).json()
     tok = s["share_token"]

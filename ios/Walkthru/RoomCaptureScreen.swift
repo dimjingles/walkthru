@@ -12,7 +12,7 @@ final class HouseScan: ObservableObject {
     @Published var relocalized = false
     var started = false
 
-    static func worldMapURL(_ folder: URL) -> URL { folder.appendingPathComponent(".worldmap") }
+    nonisolated static func worldMapURL(_ folder: URL) -> URL { folder.appendingPathComponent(".worldmap") }
 
     /// Start (or continue) the session. Returns true if it is relocalizing against a saved map.
     func prepare(listingFolder: URL) -> Bool {

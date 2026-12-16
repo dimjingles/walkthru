@@ -29,6 +29,20 @@ class Settings:
     max_listing_bytes: int = field(default_factory=lambda: int(os.environ.get("WALKTHRU_MAX_LISTING_GB", "8")) * 1024 ** 3)
     token_days: int = field(default_factory=lambda: int(os.environ.get("WALKTHRU_TOKEN_DAYS", "90")))
     job_attempts: int = 3
+    # signs owner tour links; set WALKTHRU_SECRET in production (otherwise one is made and kept in data_dir)
+    secret: str = field(default_factory=lambda: os.environ.get("WALKTHRU_SECRET", ""))
+    view_link_hours: int = field(default_factory=lambda: int(os.environ.get("WALKTHRU_VIEW_LINK_HOURS", "24")))
+
+    def signing_key(self) -> bytes:
+        if self.secret:
+            return self.secret.encode()
+        f = self.data_dir / "secret.key"
+        if not f.exists():
+            import secrets
+            f.parent.mkdir(parents=True, exist_ok=True)
+            f.write_text(secrets.token_hex(32))
+            f.chmod(0o600)
+        return f.read_text().strip().encode()
 
     @property
     def db_url(self) -> str:

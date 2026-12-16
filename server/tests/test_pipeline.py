@@ -34,3 +34,15 @@ def test_duplicate_walls_from_two_room_scans_are_merged():
 def test_floorplan_svg():
     s = floorplan.svg(convert(build(), "x"))
     assert s.startswith("<svg") and "Bedroom" in s and "Kitchen" in s and s.endswith("</svg>")
+
+
+def test_identical_room_scans_are_loaded_once(tmp_path):
+    import json
+    from pipeline.process import load_scan
+    for name in ("1-living-a1b2", "2-kitchen-c3d4"):
+        d = tmp_path / "rooms" / name
+        d.mkdir(parents=True)
+        (d / "room.json").write_text(json.dumps(build()))
+    scan, warnings = load_scan(tmp_path)
+    assert len(scan["walls"]) == len(build()["walls"])
+    assert not any("separate sessions" in w for w in warnings)
