@@ -4,3 +4,5 @@ sqlalchemy>=2.0
 # optional: cloud storage (WALKTHRU_STORAGE=s3) and Postgres
 # boto3>=1.34
 # psycopg[binary]>=3.2
+# optional: smarter furniture product-page import (needs ANTHROPIC_API_KEY)
+# anthropic

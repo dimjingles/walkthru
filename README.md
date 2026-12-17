@@ -81,6 +81,7 @@ python3 -m venv .venv && .venv/bin/pip install -r requirements-dev.txt
 | `WALKTHRU_INLINE_WORKER` | `1` | `0` when running `python -m app.worker` separately |
 | `WALKTHRU_SPLAT_CMD` | empty | splat trainer command with `{data}` and `{out}` |
 | `WALKTHRU_CORS_ORIGINS` | localhost:3000,5173 | web app origins |
+| `ANTHROPIC_API_KEY` | empty | optional; lets the furniture importer read product pages with Claude (`pip install anthropic`). Without it, import still works but reads less |
 | `WALKTHRU_MAX_FILE_MB`, `WALKTHRU_MAX_LISTING_GB` | 200, 8 | upload limits |
 
 ## Build the iPhone app

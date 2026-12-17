@@ -2,7 +2,7 @@ FROM python:3.12-slim
 WORKDIR /srv
 ENV PYTHONDONTWRITEBYTECODE=1 PYTHONUNBUFFERED=1 WALKTHRU_DATA=/data
 COPY server/requirements.txt server/requirements.txt
-RUN pip install --no-cache-dir -r server/requirements.txt boto3 "psycopg[binary]"
+RUN pip install --no-cache-dir -r server/requirements.txt boto3 "psycopg[binary]" anthropic
 # the whole repo (minus .dockerignore): server, plus web/ and site/ front ends if present
 COPY . .
 WORKDIR /srv/server
