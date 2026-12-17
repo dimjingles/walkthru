@@ -97,6 +97,9 @@ body.mobile[data-mode="photo"] #where, body.mobile[data-mode="orbit"] #where { m
 body.mobile #tip { font-size: 15px; padding: 7px 11px; }
 @media (max-height: 480px) { body.mobile #panel { max-width: 340px; } body.mobile .sub { display: none; } body.mobile #stick { width: 108px; height: 108px; } }
 #fail { position: fixed; inset: 0; display: grid; place-items: center; background: var(--navy); padding: 24px; text-align: center; }
+/* inside the Walkthru app: the app draws its own controls */
+body.embed #panel, body.embed #mapCard, body.embed #pad { display: none !important; }
+body.embed #where { bottom: 10px; }
 [hidden] { display: none !important; }
 </style>
 </head>
@@ -170,18 +173,40 @@ body.mobile #tip { font-size: 15px; padding: 7px 11px; }
 </div>
 <div id="fail" hidden>The 3D view could not start. Reload the page, or open it in a browser with WebGL turned on.</div>
 
-<script src="https://cdnjs.cloudflare.com/ajax/libs/three.js/r128/three.min.js"></script>
-<script src="https://cdn.jsdelivr.net/npm/three@0.128.0/examples/js/shaders/CopyShader.js"></script>
-<script src="https://cdn.jsdelivr.net/npm/three@0.128.0/examples/js/postprocessing/EffectComposer.js"></script>
-<script src="https://cdn.jsdelivr.net/npm/three@0.128.0/examples/js/postprocessing/ShaderPass.js"></script>
-<script src="https://cdn.jsdelivr.net/npm/three@0.128.0/examples/js/math/SimplexNoise.js"></script>
-<script src="https://cdn.jsdelivr.net/npm/three@0.128.0/examples/js/shaders/SSAOShader.js"></script>
-<script src="https://cdn.jsdelivr.net/npm/three@0.128.0/examples/js/postprocessing/SSAOPass.js"></script>
-<script src="https://cdn.jsdelivr.net/npm/three@0.128.0/examples/js/shaders/FXAAShader.js"></script>
-<script src="https://cdn.jsdelivr.net/npm/three@0.128.0/examples/js/shaders/LuminosityHighPassShader.js"></script>
-<script src="https://cdn.jsdelivr.net/npm/three@0.128.0/examples/js/postprocessing/UnrealBloomPass.js"></script>
-<script src="house-data.js"></script>
-<script>document.title = HOUSE.name + " walkthrough"; var h1 = document.querySelector("h1"); if (h1) h1.textContent = HOUSE.name;</script>
-<script src="app.js"></script>
+<script src="vendor/three.min.js"></script>
+<script src="vendor/CopyShader.js"></script>
+<script src="vendor/EffectComposer.js"></script>
+<script src="vendor/ShaderPass.js"></script>
+<script src="vendor/SimplexNoise.js"></script>
+<script src="vendor/SSAOShader.js"></script>
+<script src="vendor/SSAOPass.js"></script>
+<script src="vendor/FXAAShader.js"></script>
+<script src="vendor/LuminosityHighPassShader.js"></script>
+<script src="vendor/UnrealBloomPass.js"></script>
+<script type="text/plain" id="houseData" src="house-data.js"></script>
+<script>
+/* Boot: standalone, the model comes from ./house-data.js (the inert tag above names it; it is never run by itself). Inside the Walkthru app (?embed=1 in an iframe) the app sends the
+   model with postMessage {type: 'init', house, furnish}, so no sign-in token ever goes into a URL. */
+(function () {
+  function boot() {
+    document.title = HOUSE.name + " walkthrough"; var h1 = document.querySelector("h1"); if (h1) h1.textContent = HOUSE.name;
+    var s = document.createElement("script"); s.src = "app.js"; document.body.appendChild(s);
+  }
+  if (/[?&]embed=1/.test(location.search) && window.parent !== window) {
+    window.addEventListener("message", function on(e) {
+      if (e.source !== window.parent || e.origin !== location.origin || !e.data || e.data.type !== "init") return;
+      window.removeEventListener("message", on);
+      window.HOUSE = e.data.house; if (e.data.furnish) window.__furnish = e.data.furnish;
+      boot();
+    });
+    window.parent.postMessage({ source: "walkthru-viewer", type: "boot" }, location.origin === "null" ? "*" : location.origin);
+  } else {
+    var src = document.getElementById("houseData").getAttribute("src");   // the server may add ?key=... here
+    var d = document.createElement("script"); d.src = src.indexOf("?") < 0 ? src + location.search : src; d.onload = boot;
+    d.onerror = function () { document.getElementById("fail").hidden = false; document.getElementById("fail").textContent = "This tour isn't available. It may still be processing, or the link was turned off."; };
+    document.body.appendChild(d);
+  }
+})();
+</script>
 </body>
 </html>
