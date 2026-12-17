@@ -1,4 +1,5 @@
 // Walkthru web app: router and app shell.
+import { ASSET, DEMO } from './config.js';
 import { auth, get, onSignedOut, post } from './api.js';
 import { $, clear, h, icon, initials, menu, toast } from './ui.js';
 import { renderAuth } from './views/auth.js';
@@ -32,6 +33,8 @@ function currentPath() {
   return decodeURIComponent((location.hash || '#/').slice(1)) || '/';
 }
 
+if (DEMO && !auth.token) auth.set('preview');
+
 async function ensureUser() {
   if (auth.user || !auth.token) return auth.user;
   try { auth.user = await get('/me'); } catch { auth.user = null; }
@@ -47,14 +50,23 @@ function shell(nav, studio) {
     { label: 'Sign out', fn: signOut },
   ]) }, initials(u.name || u.email));
   const top = h('header.topbar',
-    h('a.brand', { href: '#/' }, h('img', { src: '/app/img/icon.svg', alt: '' }), 'Walkthru'),
+    h('a.brand', { href: '#/' }, h('img', { src: ASSET + 'img/icon.svg', alt: '' }), 'Walkthru'),
     h('nav.nav', { 'aria-label': 'Main' }, link('/', 'listings', 'Listings'), link('/items', 'items', 'Items'), link('/account', 'account', 'Account')),
-    h('div.user', avatar));
+    h('div.user', DEMO ? h('button.badge', { type: 'button', style: { border: 0, cursor: 'pointer' }, title: 'About this preview', onclick: aboutPreview }, 'Preview') : null, avatar));
   const tabs = h('nav.tabbar', { 'aria-label': 'Main' }, link('/', 'listings', 'Listings', 'home'), link('/items', 'items', 'Items', 'list'), link('/account', 'account', 'Account', 'user'));
   const main = studio ? h('div') : h('main.page');
   document.body.classList.toggle('studio-mode', !!studio);
   clear(app, top, main, tabs);
   return main;
+}
+
+async function aboutPreview() {
+  const { modal } = await import('./ui.js');
+  const ok = await modal('Walkthru preview', [
+    h('p', 'This is the Walkthru web app running entirely in your browser, with a demo home to try. Anything you add is kept in this browser only.'),
+    h('p.small.muted', 'Without the server, store pages cannot be read, so pasted product links fill in the name, store and type, and you add the price and size. Downloads and photos from store sites are off here too.'),
+  ], [{ label: 'Close', value: false }, { label: 'Start over with the demo data', value: true }]);
+  if (ok) { const { resetPreview } = await import('./mock.js'); resetPreview(); go('/'); location.reload(); }
 }
 
 export async function signOut() {

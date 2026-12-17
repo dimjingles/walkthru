@@ -199,7 +199,7 @@ body.embed #where { bottom: 10px; }
       window.HOUSE = e.data.house; if (e.data.furnish) window.__furnish = e.data.furnish;
       boot();
     });
-    window.parent.postMessage({ source: "walkthru-viewer", type: "boot" }, location.origin);
+    window.parent.postMessage({ source: "walkthru-viewer", type: "boot" }, location.origin === "null" ? "*" : location.origin);
   } else {
     var src = document.getElementById("houseData").getAttribute("src");   // the server may add ?key=... here
     var d = document.createElement("script"); d.src = src.indexOf("?") < 0 ? src + location.search : src; d.onload = boot;

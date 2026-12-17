@@ -1,3 +1,4 @@
+import { ASSET } from '../config.js';
 import { auth, post } from '../api.js';
 import { go } from '../main.js';
 import { h } from '../ui.js';
@@ -30,7 +31,7 @@ export function renderAuth(root, kind) {
     h('p.switch', signup ? 'Already have an account? ' : 'New to Walkthru? ', h('a', { href: signup ? '#/login' : '#/signup' }, signup ? 'Sign in' : 'Create an account')));
   root.append(h('div.auth',
     h('section.art',
-      h('a.brand', { href: '#/login' }, h('img', { src: '/app/img/icon.svg', alt: '' }), 'Walkthru'),
+      h('a.brand', { href: '#/login' }, h('img', { src: ASSET + 'img/icon.svg', alt: '' }), 'Walkthru'),
       h('div', h('h1', 'Scan a home. Walk it in 3D. Furnish it with real products.'),
         h('ul', h('li', 'Tours your clients can walk on any phone or laptop, from one link.'),
           h('li', 'Paste a link from any store to drop that sofa or chandelier into the room at its real size.'),

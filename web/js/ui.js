@@ -1,3 +1,4 @@
+import { DEMO } from './config.js';
 // Small DOM toolkit: h() builds elements, plus toasts, modals, menus and formatting.
 
 export function h(tag, props, ...kids) {
@@ -153,4 +154,16 @@ export function bg(url) { return url ? { backgroundImage: `url("${url.replace(/"
 export function copyText(text) {
   if (navigator.clipboard) return navigator.clipboard.writeText(text).then(() => toast('Link copied'));
   const t = h('textarea', { value: text }); document.body.appendChild(t); t.select(); document.execCommand('copy'); t.remove(); toast('Link copied');
+}
+
+/** Give the user a text file. Browsers get a download; the hosted preview can't download, so it shows the text to copy. */
+export function saveText(text, filename, type = 'text/csv') {
+  if (!DEMO) {
+    const a = h('a', { href: URL.createObjectURL(new Blob([text], { type })), download: filename });
+    document.body.append(a); a.click(); setTimeout(() => { URL.revokeObjectURL(a.href); a.remove(); }, 800);
+    return;
+  }
+  const ta = h('textarea', { readonly: true, rows: 10, style: { fontFamily: 'ui-monospace, monospace', fontSize: '12px' } }, text);
+  modal(filename, [h('p.small.muted', 'Downloads are off in this preview. Copy the text and paste it into a spreadsheet.'), ta],
+    [{ label: 'Close', value: null }, { label: 'Copy', primary: true, value: true }]).then((ok) => { if (ok) copyText(text); });
 }

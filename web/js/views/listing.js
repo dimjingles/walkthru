@@ -1,3 +1,4 @@
+import { shareUrl, viewerBase } from '../config.js';
 import { del, get, patch, post } from '../api.js';
 import { go } from '../main.js';
 import { toViewerItem } from '../furniture.js';
@@ -40,7 +41,7 @@ async function overview(root, l) {
     const designs = (await designsP).designs;
     const first = designs[0];
     const house = await get(first ? `/designs/${first.id}/house` : `/listings/${l.id}/model`);
-    viewer = new Viewer(`/tours/${l.id}/`, house, { furnish: 'mine' });
+    viewer = new Viewer(viewerBase(l.id), house, { furnish: 'mine' });
     const pick = h('select', { 'aria-label': 'Furnishing', onchange: async () => {
       if (pick.value === 'empty') { viewer.send('setFurnish', { value: 'empty' }); return; }
       if (pick.value === 'designer') { viewer.send('setFurnish', { value: 'designer' }); return; }
@@ -108,7 +109,7 @@ async function overview(root, l) {
 function shareCard(l) {
   const card = h('div.card.pad.stack');
   const draw = () => {
-    const url = l.share_token && l.visibility !== 'private' ? `${location.origin}/s/${l.share_token}` : null;
+    const url = l.share_token && l.visibility !== 'private' ? shareUrl(l.share_token) : null;
     clear(card,
       h('div.row', h('h3.grow', 'Client link'), h('span.badge', l.visibility === 'private' ? 'Off' : l.visibility === 'public' ? 'Public' : 'Anyone with the link')),
       url ? h('div.share-box', h('input', { value: url, readonly: true, onfocus: (e) => e.target.select(), 'aria-label': 'Share link' }),

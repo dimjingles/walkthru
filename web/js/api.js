@@ -1,4 +1,7 @@
 // API client for the Walkthru server (/api/v1). The sign-in token lives in localStorage.
+// In the hosted preview (no server) every call is answered in the browser by mock.js.
+import { DEMO } from './config.js';
+import { saveText } from './ui.js';
 
 const BASE = '/api/v1';
 const KEY = 'walkthru.token';
@@ -24,6 +27,10 @@ function detail(body, status) {
 }
 
 export async function api(path, { method = 'GET', body, raw, signal, public: pub } = {}) {
+  if (DEMO) {
+    const { mockApi } = await import('./mock.js');
+    try { return await mockApi(method, path, body); } catch (e) { throw new ApiError(e.status || 500, e.message); }
+  }
   const headers = {};
   if (auth.token && !pub) headers.Authorization = `Bearer ${auth.token}`;
   if (body !== undefined) headers['Content-Type'] = 'application/json';
@@ -49,6 +56,7 @@ export const patch = (p, body) => api(p, { method: 'PATCH', body });
 export const del = (p) => api(p, { method: 'DELETE' });
 
 export async function download(path, filename) {
+  if (DEMO) { const r = await api(path); saveText(r.csv, r.filename || filename); return; }
   const res = await api(path, { raw: true });
   const blob = await res.blob();
   const cd = res.headers.get('Content-Disposition') || '';
@@ -61,7 +69,7 @@ export async function download(path, filename) {
 // images behind sign-in (listing covers): fetched with the token, shown from a blob URL
 const blobCache = new Map();
 export async function authedImage(url) {
-  if (!url) return null;
+  if (!url || DEMO) return null;
   if (blobCache.has(url)) return blobCache.get(url);
   const p = fetch(url, { headers: auth.token ? { Authorization: `Bearer ${auth.token}` } : {} })
     .then((r) => (r.ok ? r.blob() : null)).then((b) => (b ? URL.createObjectURL(b) : null)).catch(() => null);

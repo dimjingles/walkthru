@@ -1,5 +1,6 @@
 // Design studio: the 3D home on the left, the design's items on the right. Paste a product link, the item appears in
 // the room at its real size; drag it around in the 3D view, rotate it, swap finishes, and watch the budget.
+import { DEMO, viewerBase } from '../config.js';
 import { del, download, get, patch, post } from '../api.js';
 import { go } from '../main.js';
 import { CATEGORIES, CAT, DEFAULT_ELEV_IN, STATUSES, catLabel, photoColor, roomAt, statusLabel, toViewerItem } from '../furniture.js';
@@ -16,13 +17,14 @@ export async function renderStudio(root, lid, designId) {
 
   const S = { sel: null, placing: null, q: '', draft: null, saving: 0 };
   const rooms = (house.rooms || []).filter((r) => r.level !== 'site' || /yard|porch|deck|patio/i.test(r.name));
-  const viewer = new Viewer(`/tours/${lid}/`, house, { furnish: 'mine', edit: true });
+  const viewer = new Viewer(viewerBase(lid), house, { furnish: 'mine', edit: true });
 
   // ───────── layout ─────────
   const bar = viewerBar(viewer, { plan: true });
   const back = h('a.btn.sm.back', { href: `#/listings/${lid}`, title: 'Back to listing' }, icon('back'), h('span', 'Listing'));
   const snap = h('button.btn.sm.back', { type: 'button', title: 'Save this view as a picture', onclick: async () => {
     const url = await viewer.snapshot(); if (!url) return toast('Could not capture the view', { error: true });
+    if (DEMO) { modal('This view', [h('img', { src: url, alt: '3D view', style: { width: '100%', borderRadius: '8px' } }), h('p.small.muted', 'Downloads are off in this preview: right-click or long-press the picture to save it.')], [{ label: 'Done', primary: true, value: true }]); return; }
     const a = h('a', { href: url, download: `${(l.title || l.address).replace(/[^\w]+/g, '-')}-${design.name.replace(/[^\w]+/g, '-')}.jpg` }); document.body.append(a); a.click(); a.remove();
   } }, icon('camera'));
   bar.prepend(back); bar.append(snap);

@@ -1,5 +1,6 @@
 // What a client sees from the agent's link: the walkable home, the listing details, and the furnishing plans with a
 // shoppable list of every piece. No account needed.
+import { ASSET, DEMO, publicViewerBase } from '../config.js';
 import { get } from '../api.js';
 import { catLabel, toViewerItem } from '../furniture.js';
 import { bg, clear, copyText, dims, h, icon, initials, money, plural } from '../ui.js';
@@ -22,7 +23,7 @@ export async function renderShare(root, token) {
   let design = designs[0] || null;
   const hero = h('div.share-hero');
   const page = h('div.share-page',
-    h('div.share-top', h('a.brand', { href: '/', style: { color: 'var(--navy)', fontSize: '13px' } }, h('img', { src: '/app/img/icon.svg', alt: '' }), 'Walkthru'),
+    h('div.share-top', h('a.brand', { href: DEMO ? '#/' : '/', style: { color: 'var(--navy)', fontSize: '13px' } }, h('img', { src: ASSET + 'img/icon.svg', alt: '' }), 'Walkthru'),
       h('span.spacer'), h('button.btn.sm', { type: 'button', onclick: () => copyText(location.href) }, icon('share'), 'Share')),
     hero);
   clear(root, page);
@@ -30,7 +31,7 @@ export async function renderShare(root, token) {
   let viewer = null;
   if (ready) {
     const house = await get(design ? `/public/${token}/designs/${design.id}/house` : `/public/${token}/model`, { public: true });
-    viewer = new Viewer(`/t/${token}/`, house, { furnish: design ? 'mine' : 'designer' });
+    viewer = new Viewer(publicViewerBase(token), house, { furnish: design ? 'mine' : 'designer' });
     const bar = viewerBar(viewer);
     if (designs.length || (house.levels || []).some((L) => (L.furniture || []).length)) {
       const pick = h('select', { 'aria-label': 'Furnishing', onchange: () => {

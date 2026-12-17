@@ -1,4 +1,5 @@
 // The 3D tour (server/viewer) in an iframe, driven with postMessage. See the protocol comment in viewer/app.js.
+import { TARGET, sameOrigin } from './config.js';
 import { h, icon } from './ui.js';
 
 export class Viewer {
@@ -10,9 +11,9 @@ export class Viewer {
     this.house = house; this.handlers = {}; this.queue = []; this.isReady = false; this.info = null;
     this.frame = h('iframe', { src: base + 'index.html?embed=1', title: '3D tour of ' + (house.name || 'the home'), allow: 'fullscreen; xr-spatial-tracking', loading: 'eager' });
     this.onMsg = (e) => {
-      if (e.source !== this.frame.contentWindow || e.origin !== location.origin) return;
+      if (e.source !== this.frame.contentWindow || !sameOrigin(e.origin)) return;
       const m = e.data; if (!m || m.source !== 'walkthru-viewer') return;
-      if (m.type === 'boot') this.frame.contentWindow.postMessage({ type: 'init', house: this.house, furnish }, location.origin);
+      if (m.type === 'boot') this.frame.contentWindow.postMessage({ type: 'init', house: this.house, furnish }, TARGET);
       else if (m.type === 'ready') {
         this.isReady = true; this.info = m;
         if (edit) this.send('setEdit', { on: true });
@@ -25,7 +26,7 @@ export class Viewer {
   on(type, fn) { (this.handlers[type] = this.handlers[type] || []).push(fn); return this; }
   send(type, payload = {}) {
     if (!this.isReady) { this.queue.push([type, payload]); return; }
-    this.frame.contentWindow.postMessage({ type, ...payload }, location.origin);
+    this.frame.contentWindow.postMessage({ type, ...payload }, TARGET);
   }
   setItems(items) { this.send('setItems', { items }); }
   destroy() { window.removeEventListener('message', this.onMsg); this.frame.remove(); }

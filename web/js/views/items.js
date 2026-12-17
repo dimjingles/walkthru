@@ -1,8 +1,9 @@
 // Item directory: every piece added to any design, with prices, rooms, status and links. Used for one listing (its
 // Items tab) and across all listings (Items in the main menu).
 import { get, patch } from '../api.js';
+import { DEMO } from '../config.js';
 import { CATEGORIES, STATUSES, catLabel, statusLabel } from '../furniture.js';
-import { bg, clear, dims, h, icon, money, plural, toast } from '../ui.js';
+import { bg, clear, dims, h, icon, money, plural, saveText, toast } from '../ui.js';
 
 export async function renderItems(root) {
   root.append(h('div.page-head', h('div.titles', h('div.eyebrow', 'Everything you have added'), h('h1', 'Item directory'))));
@@ -39,7 +40,7 @@ export async function itemDirectory(root, { listing }) {
     sel('status', 'Any status', STATUSES.filter(([k]) => all.some((i) => i.status === k))),
     h('span.spacer'),
     h('button.btn', { type: 'button', onclick: () => exportCsv(rows()) }, icon('download'), 'CSV'),
-    h('button.btn', { type: 'button', onclick: () => window.print() }, icon('print'), 'Print')].filter(Boolean));
+    DEMO ? null : h('button.btn', { type: 'button', onclick: () => window.print() }, icon('print'), 'Print')].filter(Boolean));
 
   const val = (i, k) => k === 'subtotal' ? (i.price || 0) * (i.qty || 0) : k === 'price' ? (i.price ?? -1) : (i[k] ?? '').toString().toLowerCase();
   function rows() {
@@ -110,9 +111,7 @@ export async function itemDirectory(root, { listing }) {
     const head = ['Home', 'Design', 'Room', 'Item', 'Vendor', 'SKU', 'Type', 'Finish', 'Width (in)', 'Depth (in)', 'Height (in)', 'Qty', 'Unit price', 'Subtotal', 'Currency', 'Status', 'Link', 'Notes'];
     const lines = [head, ...list.map((i) => [i.listing_address || (listing && (listing.title || listing.address)), i.design_name, i.room, i.name, i.vendor, i.sku, catLabel(i.category), i.finish,
       ...(i.size_in || ['', '', '']), i.qty, i.price ?? '', ((i.price || 0) * (i.qty || 0)).toFixed(2), i.currency, statusLabel(i.status), i.url, i.notes])];
-    const blob = new Blob([lines.map((r) => r.map(esc).join(',')).join('\n')], { type: 'text/csv' });
-    const a = h('a', { href: URL.createObjectURL(blob), download: `walkthru-items${listing ? '-' + (listing.address || '').replace(/[^\w]+/g, '-') : ''}.csv` });
-    document.body.append(a); a.click(); setTimeout(() => { URL.revokeObjectURL(a.href); a.remove(); }, 500);
+    saveText(lines.map((r) => r.map(esc).join(',')).join('\n'), `walkthru-items${listing ? '-' + (listing.address || '').replace(/[^\w]+/g, '-') : ''}.csv`);
   }
   draw();
 }
