@@ -6,6 +6,7 @@ import { renderAuth } from './views/auth.js';
 import { renderListings } from './views/listings.js';
 import { renderListing } from './views/listing.js';
 import { renderStudio } from './views/studio.js';
+import { renderPlanner } from './views/planner.js';
 import { renderItems } from './views/items.js';
 import { renderAccount } from './views/account.js';
 import { renderShare } from './views/share.js';
@@ -19,6 +20,7 @@ const ROUTES = [
   [/^\/s\/([\w-]+)$/, (r, m) => renderShare(r, m[1]), { public: true, bare: true }],
   [/^\/?$/, (r) => renderListings(r), { nav: 'listings' }],
   [/^\/listings\/(\w+)\/studio(?:\/(\w+))?$/, (r, m) => renderStudio(r, m[1], m[2]), { nav: 'listings', studio: true }],
+  [/^\/listings\/(\w+)\/plan$/, (r, m) => renderPlanner(r, m[1]), { nav: 'listings', studio: true }],
   [/^\/listings\/(\w+)(?:\/(\w+))?$/, (r, m) => renderListing(r, m[1], m[2] || 'overview'), { nav: 'listings' }],
   [/^\/items$/, (r) => renderItems(r), { nav: 'items' }],
   [/^\/account$/, (r) => renderAccount(r), { nav: 'account' }],

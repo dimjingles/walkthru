@@ -18,6 +18,7 @@ export async function renderListing(root, lid, tab) {
       h('div.row.wrap', h('h1', l.title || l.address), statusBadge(l.status)),
       h('div.row.wrap.small.muted', l.title && l.title !== l.address ? h('span', l.address) : null, l.price ? h('b', { style: { color: 'var(--ink)' } }, money(l.price)) : null, facts(l))),
     h('div.row.actions',
+      l.status === 'ready' && (l.summary || {}).source === 'plan' ? h('a.btn', { href: `#/listings/${lid}/plan` }, icon('edit'), 'Edit floor plan') : null,
       l.status === 'ready' ? h('a.btn.brass', { href: `#/listings/${lid}/studio` }, icon('sofa'), 'Design studio') : null,
       h('button.btn', { onclick: () => shareDialog(l) }, icon('share'), 'Share')));
   const tabs = h('nav.tabs', { 'aria-label': 'Listing sections' }, TABS.map(([k, label]) =>
@@ -63,8 +64,11 @@ async function overview(root, l) {
       processing: ['Building the 3D tour', 'This usually takes a few minutes. ' + (l.job && l.job.step ? 'Now: ' + l.job.step + '.' : '')],
       failed: ['The scan could not be processed', l.error || 'Try reprocessing, or rescan the rooms that had warnings.'],
     }[l.status] || ['Not ready yet', ''];
-    frame.append(h('div.notready', h('div.stack', icon('cube'), h('h2', msg[0]), h('p', { style: { color: '#c6ced6' } }, msg[1]),
-      l.status === 'failed' ? h('button.btn', { onclick: async () => { await post(`/listings/${l.id}/reprocess`); toast('Reprocessing started'); go(`/listings/${l.id}`); } }, 'Reprocess') : null)));
+    if (l.status === 'draft') msg[1] = 'Draw the floor plan here to make the 3D model in a few minutes, or scan the home with the Walkthru app on an iPhone or iPad with LiDAR.';
+    frame.append(h('div.notready', h('div.stack', icon('cube'), h('h2', l.status === 'draft' ? 'No 3D model yet' : msg[0]), h('p', { style: { color: '#c6ced6' } }, msg[1]),
+      h('div.row.wrap', { style: { justifyContent: 'center' } },
+        l.status === 'draft' || l.status === 'failed' ? h('a.btn.brass', { href: `#/listings/${l.id}/plan` }, icon('edit'), 'Draw the floor plan') : null,
+        l.status === 'failed' ? h('button.btn', { onclick: async () => { await post(`/listings/${l.id}/reprocess`); toast('Reprocessing started'); go(`/listings/${l.id}`); } }, 'Reprocess') : null))));
     if (l.status === 'processing' || l.status === 'uploading') {
       const started = Date.now();
       poll = setInterval(async () => {

@@ -163,7 +163,8 @@ on('GET', '/listings/(\\w+)/plan', (b, [lid]) => { listing(lid); return { plan: 
 on('PUT', '/listings/(\\w+)/plan', (b, [lid]) => {
   const l = listing(lid); DB.plans[lid] = b.plan; DB.models[lid] = b.house;
   l.status = 'ready'; l.model_version = (l.model_version || 0) + 1; l.rooms = (b.house.rooms || []).map((r) => ({ name: r.name }));
-  if (b.sqft) l.sqft = b.sqft; l.updated_at = now(); save(); return listingOut(l);
+  l.summary = { ...(l.summary || {}), source: 'plan', floors: (b.house.levels || []).length, sqft: b.sqft || null }; if (!l.sqft && b.sqft) l.sqft = b.sqft;
+  l.updated_at = now(); save(); return listingOut(l);
 });
 
 on('GET', '/listings/(\\w+)/designs', (b, [lid]) => ({ designs: ensureDesign(listing(lid)).map((d) => designOut(d, false)) }));

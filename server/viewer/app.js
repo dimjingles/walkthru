@@ -312,7 +312,8 @@
     if (w.ext) {
       var cn = w.extColor || L.extColor;
       outer = texMat(cn === 'siding' ? 'hplank' : cn === 'foundation' ? 'noise' : 'brick', C[cn] || C.exterior, 0.92);
-      var mx = (ax + bx) / 2 - 8, md = (ad + bd) / 2 - 22;
+      // w.out = outward normal [x, d] (drawn plans); otherwise guess from the 30 Caroline house centre
+      var mx = w.out ? w.out[0] : (ax + bx) / 2 - 8, md = w.out ? w.out[1] : (ad + bd) / 2 - 22;
       plusZOut = (ud * mx - ux * md) > 0;
     }
     var mats = [inner, inner, top, inner, plusZOut ? outer : inner, plusZOut ? inner : outer];
@@ -975,7 +976,7 @@
     levelIds.forEach(function (id, i) { groups[id].visible = walk || i <= showUpTo; });
     roofGroup.visible = walk || showUpTo >= 3;
     scene.traverse(function (o) { if (o.userData.ceiling) o.visible = walk; });
-    setLights(walk ? levelOfFeet(me.feet) : levelIds[Math.min(showUpTo, 2)]);
+    setLights(walk ? levelOfFeet(me.feet) : levelIds[Math.min(showUpTo, levelIds.length - 1)]);
     needShadow = true; wantProbe = true;
   }
   var litLevel = '';
@@ -1243,7 +1244,7 @@
   }
   function drawMeasures() {
     var show = measOn && mode !== 'photo'; measGroup.visible = show; if (!show) return;
-    var lv = mode === 'walk' ? levelIds.indexOf(levelOfFeet(me.feet)) : Math.min(showUpTo, 2), w = canvas.clientWidth, h = canvas.clientHeight;
+    var lv = mode === 'walk' ? levelIds.indexOf(levelOfFeet(me.feet)) : Math.min(showUpTo, levelIds.length - 1), w = canvas.clientWidth, h = canvas.clientHeight;
     var far = mode === 'walk' ? 17 : 1e9, small = mode === 'orbit' && orbit.dist * Math.max(1, 1.25 / camera.aspect) > 95;
     for (var i = 0; i < measItems.length; i++) {
       var it = measItems[i], ok = it.level === lv && !(mode === 'walk' && isOutside);
@@ -1327,7 +1328,9 @@
   $('modePhoto').onclick = function () { setMode('photo'); };
   $('modeMeasure').onclick = function () { setMode('measure'); };
   $('meas').onchange = function () { setMeasures($('meas').checked); };
-  if (!measItems.length) { $('modeMeasure').hidden = true; $('measRow').hidden = true; }
+  // measurements are an overlay (the Show measurements switch) that works in every view, not a view of their own
+  $('modeMeasure').hidden = true;
+  if (!measItems.length) $('measRow').hidden = true;
   $('photoPrev').onclick = function () { photoStep(-1); }; $('photoNext').onclick = function () { photoStep(1); };
   if (!photoRooms.length) $('modePhoto').hidden = true;
   if (H.levels.length < 3) H.levels.forEach(function (L, i) { $('f' + i).textContent = L.name.replace(/ (floor|level)$/i, ''); });
@@ -1490,7 +1493,7 @@
   /* ───────── embedding and furnishing (Walkthru app) ─────────
      The web app loads this page in an iframe (?embed=1) and talks to it with postMessage:
        to the viewer:   {type: 'setItems', items}  {type: 'select', id}  {type: 'place', id}  {type: 'focus', id}
-                        {type: 'setMode', mode: walk|orbit|plan|photo|measure}  {type: 'goRoom', name}  {type: 'showFloor', index}
+                        {type: 'setMode', mode: walk|orbit|plan|photo}  {type: 'setMeasures', on}  {type: 'goRoom', name}  {type: 'showFloor', index}
                         {type: 'setFurnish', value}  {type: 'setEdit', on}  {type: 'snapshot', id}
        from the viewer: {type: 'ready', rooms, levels, photos, measures}  {type: 'selected', id}  {type: 'moved', id, at, level, room}
                         {type: 'placed', id, at, level, room}  {type: 'mode', mode}  {type: 'snapshot', id, dataUrl}
@@ -1604,6 +1607,7 @@
       case 'cancelPlace': ED.placing = null; canvas.style.cursor = ''; break;
       case 'setEdit': ED.edit = !!m.on; if (!ED.edit) { ED.placing = null; select(null, true); } break;
       case 'setMode': if (m.mode === 'plan') planView(m.floor); else setMode(m.mode); send('mode', { mode: m.mode }); break;
+      case 'setMeasures': setMeasures(!!m.on); break;
       case 'goRoom': goRoom(m.name); break;
       case 'showFloor':
         if (mode === 'walk') goRoom(defaultSpot[levelIds[m.index]]); else { showUpTo = m.index; applyVisibility(); if (orbit.pol < 0.1) orbit.ty = H.levels[Math.min(m.index, H.levels.length - 1)].y; }

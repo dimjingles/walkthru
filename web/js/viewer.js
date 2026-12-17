@@ -58,17 +58,22 @@ export function viewerBar(viewer, { plan = false, onMode } = {}) {
     seg.replaceChildren();
     const all = modes.slice();
     if (info.photos) all.push(['photo', 'Photos']);
-    if (info.measures) all.push(['measure', 'Measure']);
     all.forEach(([m, label]) => seg.appendChild(h('button', { type: 'button', dataset: { m }, 'aria-pressed': String(m === mode), onclick: () => { viewer.send('setMode', { mode: m, floor: m === 'plan' ? +floors.value || 0 : undefined }); set(m); } }, label)));
     floors.replaceChildren(...info.levels.map((L, i) => h('option', { value: i }, L.name)), h('option', { value: Math.max(3, info.levels.length), dataset: { all: '1' } }, 'Whole house'));
     const main = info.levels.findIndex((L) => /main|ground|first/i.test(L.name)); floors.value = String(main >= 0 ? main : 0);
     bar.mainFloor = +floors.value;
     floors.hidden = info.levels.length < 2;
     rooms.replaceChildren(h('option', { value: '' }, 'Go to room…'), ...info.rooms.map((r) => h('option', { value: r.name }, r.name)));
+    // measurements are an overlay you switch on and off in any view
+    measure.hidden = !info.measures;
   };
+  let measOn = false;
+  const measure = h('button.btn.sm.toggle', { type: 'button', hidden: true, 'aria-pressed': 'false', title: 'Show or hide measurements', onclick: () => {
+    measOn = !measOn; measure.setAttribute('aria-pressed', String(measOn)); viewer.send('setMeasures', { on: measOn });
+  } }, icon('ruler'), h('span', 'Measurements'));
   viewer.on('ready', build);
   if (viewer.info) build(viewer.info);
-  bar.append(seg, floors, rooms);
+  bar.append(seg, floors, rooms, measure);
   bar.setMode = set;
   return bar;
 }

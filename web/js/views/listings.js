@@ -22,7 +22,9 @@ export async function newListing() {
       h('label.field', 'Price', h('input', { name: 'price', type: 'number', min: 0, step: 1000, inputmode: 'numeric' })),
       h('label.field', 'Beds', h('input', { name: 'beds', type: 'number', min: 0, step: 1 })),
       h('label.field', 'Baths', h('input', { name: 'baths', type: 'number', min: 0, step: 0.5 }))),
-    h('p.small.muted', 'Next, scan the home with the Walkthru iPhone or iPad app (sign in with this account and pick this listing). You can furnish it as soon as the 3D model is ready.'));
+    h('fieldset.field.howto', h('legend', 'How will you make the 3D model?'),
+      h('label.check', h('input', { type: 'radio', name: 'how', value: 'draw', checked: true }), h('span', h('b', 'Draw the floor plan here'), h('br'), h('span.tiny.muted', 'Rooms, doors and windows, in a few minutes. Trace the listing\'s floor plan if you have one.'))),
+      h('label.check', h('input', { type: 'radio', name: 'how', value: 'scan' }), h('span', h('b', 'Scan it with the Walkthru app'), h('br'), h('span.tiny.muted', 'On an iPhone or iPad with LiDAR. Sign in with this account and pick this listing.')))));
   const form = await modal('New listing', body, [{ label: 'Cancel', value: null }, { label: 'Create listing', primary: true }]);
   if (!form) return null;
   const f = Object.fromEntries(new FormData(form));
@@ -30,7 +32,7 @@ export async function newListing() {
   for (const k of ['price', 'beds', 'baths']) if (f[k] !== '') data[k] = Number(f[k]);
   const l = await post('/listings', data);
   toast('Listing created');
-  go('/listings/' + l.id);
+  go(f.how === 'draw' ? `/listings/${l.id}/plan` : '/listings/' + l.id);
   return l;
 }
 

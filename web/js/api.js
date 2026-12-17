@@ -53,6 +53,7 @@ export async function api(path, { method = 'GET', body, raw, signal, public: pub
 export const get = (p, o) => api(p, o);
 export const post = (p, body, o) => api(p, { ...o, method: 'POST', body: body ?? {} });
 export const patch = (p, body) => api(p, { method: 'PATCH', body });
+export const put = (p, body) => api(p, { method: 'PUT', body });
 export const del = (p) => api(p, { method: 'DELETE' });
 
 export async function download(path, filename) {

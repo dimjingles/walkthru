@@ -73,13 +73,13 @@ export async function itemDirectory(root, { listing }) {
         h('td.small', h('a', { href: studioLink(i) }, i.design_name)),
         h('td', statusSel(i)),
         h('td.r.num', i.qty),
-        h('td.r.num', i.price == null ? h('span.muted', '—') : money(i.price, i.currency, { cents: true })),
-        h('td.r.num', h('b', money((i.price || 0) * (i.qty || 0), i.currency, { cents: true }))),
-        h('td.r', h('div.row', { style: { justifyContent: 'flex-end', gap: '4px' } },
+        h('td.r.num', i.price == null ? h('span.muted', '—') : money(i.price, i.currency, { cents: i.price % 1 !== 0 })),
+        h('td.r.num', i.price == null ? h('span.muted', '—') : h('b', money(i.price * (i.qty || 0), i.currency, { cents: (i.price * (i.qty || 0)) % 1 !== 0 }))),
+        h('td.r.links', h('div.row', { style: { justifyContent: 'flex-end', gap: '2px' } },
           i.url ? h('a.btn.sm.ghost.icon', { href: i.url, target: '_blank', rel: 'noopener noreferrer', title: 'Product page', 'aria-label': 'Product page' }, icon('ext')) : null,
           h('a.btn.sm.ghost.icon', { href: studioLink(i), title: 'Open in studio', 'aria-label': 'Open in studio' }, icon('cube'))))))),
       h('tfoot', h('tr', h('td'), h('td', plural(list.length, 'item')), h('td', { colspan: listing ? 3 : 4 }), h('td.r.num', list.reduce((a, i) => a + (i.qty || 0), 0)), h('td'),
-        h('td.r.num', money(total, cur, { cents: true })), h('td')))));
+        h('td.r.num', money(total, cur, { cents: total % 1 !== 0 })), h('td')))));
     clear(cards, list.map((i) => h('div.irow',
       h('div.thumb', { style: bg(i.image) }),
       h('div.grow', h('div.name', i.name), h('div.meta', [i.room, i.vendor].filter(Boolean).join(' · ')), h('div.meta', statusLabel(i.status), listing ? '' : ' · ' + i.listing_address),
