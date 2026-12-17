@@ -188,6 +188,10 @@ class _PageParser(HTMLParser):
         self.imgs: list[str] = []
         self._in: Optional[str] = None
         self._skip = 0
+        self.specs: list[tuple[str, str]] = []   # (label, value) from <th>/<td> and <dt>/<dd> pairs
+        self._cell: Optional[str] = None
+        self._buf = ""
+        self._key = ""
 
     def handle_starttag(self, tag, attrs):
         a = {k.lower(): (v or "") for k, v in attrs}
@@ -210,10 +214,28 @@ class _PageParser(HTMLParser):
             src = a.get("src") or a.get("data-src") or ""
             if src and not src.startswith("data:"):
                 self.imgs.append(src)
+        if tag in ("th", "dt", "td", "dd") and not self._skip:
+            self._close_cell()
+            self._cell = "k" if tag in ("th", "dt") else "v"
+            self._buf = ""
+        if tag == "tr":
+            self._close_cell()
+            self._key = ""
         if tag in ("br", "li", "p", "div", "tr", "td", "dd", "dt", "h1", "h2", "h3", "span") and self.text:
             self.text.append("\n" if tag != "span" else " ")
 
+    def _close_cell(self):
+        t = " ".join(self._buf.split())
+        if self._cell == "k":
+            self._key = t[:60]
+        elif self._cell == "v" and self._key and t and len(self.specs) < 60:
+            self.specs.append((self._key.rstrip(":"), t[:200]))
+            self._key = ""
+        self._cell, self._buf = None, ""
+
     def handle_endtag(self, tag):
+        if tag in ("th", "dt", "td", "dd", "table", "dl"):
+            self._close_cell()
         if tag == "script" and self._in == "ld":
             self._in = None
         elif tag in ("script", "style", "noscript", "svg"):
@@ -227,6 +249,8 @@ class _PageParser(HTMLParser):
         elif self._in == "title":
             self.title += data
         elif not self._skip and len(self.text) < 20000:
+            if self._cell:
+                self._buf += " " + data
             t = data.strip()
             if t:
                 self.text.append(t)
@@ -256,6 +280,16 @@ def _first(v: Any) -> Any:
             return None
         v = v[0]
     return v
+
+
+def _list(v: Any) -> list:
+    return v if isinstance(v, list) else [] if v is None else [v]
+
+
+# spec-table rows worth keeping
+SPEC_KEYS = re.compile(r"dimension|size|overall|width|depth|height|length|diameter|seat|arm|leg|clearance|weight|capacity|"
+                       r"material|fabric|upholster|fill|cushion|frame|wood|finish|colou?r|assembly|care|warranty|"
+                       r"bulb|wattage|cord|canopy|chain|shade|pile|backing|origin|made in|construction|style|collection", re.I)
 
 
 def _text(v: Any) -> str:
@@ -464,8 +498,16 @@ def parse_product_html(page: str, url: str) -> dict:
     m = p.meta
     out: dict[str, Any] = {"url": url, "name": "", "vendor": "", "price": None, "currency": "", "image_url": "",
                            "images": [], "sku": "", "description": "", "category": "", "size_in": None,
-                           "dims_text": "", "color_name": "", "color": None, "warnings": []}
+                           "dims_text": "", "color_name": "", "color": None, "warnings": [],
+                           "materials": "", "specs": {}, "availability": ""}
     if product:
+        out["materials"] = ", ".join(dict.fromkeys(_text(x) for x in _list(product.get("material")) if _text(x)))[:200]
+        for prop in _list(product.get("additionalProperty")):
+            if isinstance(prop, dict) and _text(prop.get("name")) and _text(prop.get("value")):
+                out["specs"][_text(prop.get("name"))[:60]] = _text(prop.get("value"))[:200]
+        offers = _first(product.get("offers"))
+        if isinstance(offers, dict) and offers.get("availability"):
+            out["availability"] = re.sub(r"(?<=[a-z])(?=[A-Z])", " ", _text(offers.get("availability")).rsplit("/", 1)[-1])
         out["name"] = _text(product.get("name"))
         out["vendor"] = _text(product.get("brand") or product.get("manufacturer"))
         out["sku"] = _text(product.get("sku") or product.get("mpn") or product.get("productID"))
@@ -511,6 +553,20 @@ def parse_product_html(page: str, url: str) -> dict:
     out["images"] = imgs[:8]
     out["image_url"] = imgs[0] if imgs else ""
     body = "\n".join(p.text)
+    p._close_cell()
+    for k, v in p.specs:
+        if len(out["specs"]) >= 24:
+            break
+        if SPEC_KEYS.search(k) and k not in out["specs"]:
+            out["specs"][k] = v
+    if not out["materials"]:
+        mat = next((v for k, v in out["specs"].items() if re.search(r"material|fabric|upholster|frame|wood|finish", k, re.I)), "")
+        out["materials"] = mat[:200]
+    spec_text = "\n".join(f"{k}: {v}" for k, v in out["specs"].items() if re.search(r"dimension|size|overall|width|depth|height|diameter", k, re.I))
+    if not out["size_in"] and spec_text:
+        size, dims_text = parse_dimensions(spec_text)
+        if size and all(0.2 <= v <= 400 for v in size[:2]):
+            out["size_in"], out["dims_text"] = size, dims_text
     if not out["size_in"]:
         size, dims_text = parse_dimensions(out["description"] + "\n" + body)
         if size and all(0.2 <= v <= 400 for v in size[:2]):
@@ -549,8 +605,57 @@ def finish(out: dict, url: str) -> dict:
     return out
 
 
-def import_product(url: str) -> dict:
-    """Fetch and parse a product page. Never raises for blocked pages: returns what the URL tells us + `error`."""
+def _strip_html(s: str) -> str:
+    s = re.sub(r"<(br|/p|/li|/div)[^>]*>", "\n", s or "", flags=re.I)
+    return html.unescape(re.sub(r"<[^>]+>", " ", s)).replace("\u00a0", " ").strip()
+
+
+def shopify_product(url: str) -> Optional[dict]:
+    """Many direct-to-consumer furniture stores run on Shopify, which serves every product as JSON at <product url>.js."""
+    parts = urllib.parse.urlsplit(url)
+    m = re.search(r"(/(?:[\w-]+/)?products/[^/?#]+)", parts.path)
+    if not m:
+        return None
+    try:
+        body, ctype, _ = fetch(f"{parts.scheme}://{parts.netloc}{m.group(1)}.js", accept="application/json", max_bytes=2 * 1024 * 1024)
+        d = json.loads(body.decode("utf-8", "replace"))
+    except (ImportError_, ValueError):
+        return None
+    if not isinstance(d, dict) or not d.get("title"):
+        return None
+    variants = d.get("variants") or []
+    vid = urllib.parse.parse_qs(parts.query).get("variant", [None])[0]
+    v = next((x for x in variants if str(x.get("id")) == str(vid)), variants[0] if variants else {})
+    price = (v.get("price") if v else None) or d.get("price")
+    desc = _strip_html(d.get("description") or "")
+    out = {"name": d.get("title", ""), "vendor": d.get("vendor", ""), "price": (price / 100) if isinstance(price, (int, float)) and price else None,
+           "sku": (v or {}).get("sku") or "", "description": desc[:1500],
+           "images": [_abs(i, url) for i in (d.get("images") or [])][:8], "variant": (v or {}).get("title") or "",
+           "type": d.get("type") or "", "tags": d.get("tags") or []}
+    size, dims_text = parse_dimensions(desc)
+    if size:
+        out["size_in"], out["dims_text"] = size, dims_text
+    return out
+
+
+def _merge(out: dict, extra: dict, keys=("name", "vendor", "price", "currency", "sku", "description", "dims_text",
+                                          "color_name", "materials", "availability")) -> None:
+    for k in keys:
+        if extra.get(k) not in (None, "", []) and not out.get(k):
+            out[k] = extra[k]
+    for i in extra.get("images") or []:
+        if isinstance(i, str) and re.match(r"^https://", i) and i not in out["images"]:
+            out["images"].append(i)
+    if extra.get("size_in") and not out.get("size_in"):
+        out["size_in"] = extra["size_in"]
+    for k, v in (extra.get("specs") or {}).items():
+        if isinstance(k, str) and isinstance(v, (str, int, float)) and len(out["specs"]) < 24:
+            out["specs"].setdefault(k[:60], str(v)[:200])
+
+
+def import_product(url: str, use_ai: bool = True) -> dict:
+    """Fetch and parse a product page. Never raises for blocked pages: returns what the URL tells us + `error`.
+    Gaps are filled from the store's Shopify JSON when it has one, then (if configured) by Claude reading the page."""
     url = check_url(url)
     try:
         body, ctype, final = fetch(url)
@@ -562,5 +667,33 @@ def import_product(url: str) -> dict:
     except ImportError_ as e:
         out = {"url": url, "name": "", "vendor": "", "price": None, "currency": "", "image_url": "", "images": [],
                "sku": "", "description": "", "category": "", "size_in": None, "dims_text": "", "color_name": "",
-               "color": None, "warnings": [], "fetched": False, "error": str(e)}
+               "color": None, "warnings": [], "fetched": False, "error": str(e), "materials": "", "specs": {}, "availability": ""}
+    if out.get("price") is None or not out.get("size_in"):
+        sh = shopify_product(url)
+        if sh:
+            _merge(out, sh)
+            out["fetched"] = True
+            out.pop("error", None)
+            if not out.get("category"):
+                out["category"] = guess_category(out["name"], sh.get("type", ""), " ".join(sh.get("tags", [])[:10]))
+    if use_ai and (out.get("price") is None or not out.get("size_in") or not out.get("fetched")):
+        from app import product_ai
+        found = product_ai.read_product(url, sorted(DEFAULT_SIZE_IN)) if product_ai.enabled() else None
+        if found:
+            w, d, h = (found.get(k) for k in ("width_in", "depth_in", "height_in"))
+            if isinstance(w, (int, float)) and w > 0 and (d or h):
+                found["size_in"] = [round(float(w), 2), round(float(d or 2), 2), round(float(h or 2), 2)]
+            found["price"] = _price(found.get("price"))
+            had_category = bool(out.get("category")) and out.get("category") != "decor"
+            _merge(out, found)
+            if not had_category and found.get("category") in DEFAULT_SIZE_IN:
+                out["category"] = found["category"]
+            out["ai"] = True
+            out["sources"] = [u for u in (found.get("source_urls") or []) if isinstance(u, str) and u.startswith("https://")][:5]
+            out["fetched"] = True
+            out.pop("error", None)
+    imgs = list(dict.fromkeys(i for i in out["images"] if i))[:8]
+    out["images"], out["image_url"] = imgs, out.get("image_url") or (imgs[0] if imgs else "")
+    if out.get("color_name") and out.get("color") is None:
+        out["color"] = guess_color(out["color_name"])[1]
     return finish(out, url)

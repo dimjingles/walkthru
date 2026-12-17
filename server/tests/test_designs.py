@@ -142,3 +142,28 @@ def test_helpers():
     assert guess_category("Slope Leather Dining Chair") == "chair"
     assert name_from_url("https://www.westelm.ca/products/pelham-scalloped-chandelier-41-f1222/") == "Pelham Scalloped Chandelier 41"
     assert vendor_from_host("www.westelm.ca") == "West Elm" and vendor_from_host("www.crateandbarrel.com") == "Crate & Barrel"
+
+
+def test_spec_tables_and_details(client):
+    from app.product_import import parse_product_html
+    page = """<html><head><title>Lounge chair | Shop</title>
+    <script type="application/ld+json">{"@type": "Product", "name": "Lars Lounge Chair", "brand": {"name": "Shop"},
+      "material": "Oak, boucle", "offers": {"price": "899.00", "priceCurrency": "CAD", "availability": "https://schema.org/InStock"},
+      "additionalProperty": [{"name": "Seat height", "value": "17 in"}]}</script></head>
+    <body><table><tr><th>Overall dimensions</th><td>30"W x 33"D x 29"H</td></tr><tr><th>Assembly</th><td>None required</td></tr>
+    <tr><th>Random</th><td>skip me</td></tr></table></body></html>"""
+    out = parse_product_html(page, "https://shop.example/products/lars")
+    assert out["price"] == 899 and out["materials"] == "Oak, boucle" and out["availability"] == "In Stock"
+    assert out["specs"]["Seat height"] == "17 in" and out["specs"]["Assembly"] == "None required" and "Random" not in out["specs"]
+    assert out["size_in"] == [30, 33, 29] and out["category"] == "armchair"
+
+    h = signup(client)
+    lid = ready_listing(client, h)
+    did = client.get(f"/api/v1/listings/{lid}/designs", headers=h).json()["designs"][0]["id"]
+    it = client.post(f"/api/v1/designs/{did}/items", headers=h, json={"name": "Lars", "category": "armchair", "details": {
+        "materials": "Oak, boucle", "specs": {"Seat height": "17 in"}, "images": ["https://cdn.example/a.jpg", "javascript:alert(1)"],
+        "junk": "dropped"}}).json()
+    assert it["details"]["materials"] == "Oak, boucle" and it["details"]["images"] == ["https://cdn.example/a.jpg"]
+    assert "junk" not in it["details"] and it["details"]["photos"][0].startswith("/api/v1/img?u=")
+    csv_text = client.get(f"/api/v1/designs/{did}/items.csv", headers=h).text
+    assert "Materials" in csv_text and "Oak, boucle" in csv_text

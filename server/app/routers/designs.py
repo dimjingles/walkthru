@@ -97,6 +97,8 @@ class DesignItem(Base):
     face: Mapped[float] = mapped_column(Float, default=0)
     elev: Mapped[float] = mapped_column(Float, default=0)
     viewer: Mapped[dict] = mapped_column(JSON, default=dict)   # extra viewer fields, e.g. {"type": "scallopPendant", "bottom": 5.5}
+    # what the product page said beyond the basics: {materials, specs: {label: value}, availability, images: [...], sources, variant}
+    details: Mapped[dict] = mapped_column(JSON, default=dict)
     position: Mapped[int] = mapped_column(Integer, default=0)
     created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=now)
     updated_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=now, onupdate=now)
@@ -142,6 +144,7 @@ class ItemIn(BaseModel):
     face: Optional[float] = None
     elev: Optional[float] = Field(None, ge=0, le=40)
     viewer: Optional[dict] = None
+    details: Optional[dict] = None
     position: Optional[int] = None
     unplace: Optional[bool] = None     # true: take it out of the 3D model but keep it in the list
     design_id: Optional[str] = None    # move to another design of the same listing
@@ -152,6 +155,23 @@ class ItemIn(BaseModel):
         if v is not None and v not in DEFAULT_SIZE_IN:
             raise ValueError(f"category must be one of {', '.join(CATEGORIES)}")
         return v
+
+    @field_validator("details")
+    @classmethod
+    def _details(cls, v):
+        if v is None:
+            return v
+        out: dict[str, Any] = {}
+        for k in ("materials", "availability", "variant"):
+            if isinstance(v.get(k), str) and v[k].strip():
+                out[k] = v[k].strip()[:200]
+        specs = v.get("specs")
+        if isinstance(specs, dict):
+            out["specs"] = {str(a)[:60]: str(b)[:200] for a, b in list(specs.items())[:30] if isinstance(b, (str, int, float))}
+        for k, n in (("images", 8), ("sources", 5)):
+            if isinstance(v.get(k), list):
+                out[k] = [u for u in v[k] if isinstance(u, str) and re.match(r"^https?://", u) and len(u) < 2000][:n]
+        return out
 
     @field_validator("status")
     @classmethod
@@ -204,6 +224,7 @@ def item_out(i: DesignItem) -> dict:
         "accent": i.accent, "finish": i.finish, "dims_text": i.dims_text, "description": i.description,
         "room": i.room, "status": i.status, "notes": i.notes, "placed": bool(i.level and i.at), "level": i.level,
         "at": i.at, "face": i.face, "elev": i.elev, "viewer": i.viewer or {}, "position": i.position,
+        "details": {**(i.details or {}), "photos": [proxied(u) for u in (i.details or {}).get("images", [])]},
         "created_at": i.created_at.isoformat() if i.created_at else None,
         "updated_at": i.updated_at.isoformat() if i.updated_at else None,
     }
@@ -388,16 +409,16 @@ def design_csv(d: Design = Depends(owned_design), db: Session = Depends(get_db))
     l = db.get(Listing, d.listing_id)
     buf = io.StringIO()
     w = csv.writer(buf)
-    w.writerow(["Room", "Item", "Vendor", "SKU", "Category", "Finish", "Width (in)", "Depth (in)", "Height (in)",
+    w.writerow(["Room", "Item", "Vendor", "SKU", "Category", "Finish", "Materials", "Width (in)", "Depth (in)", "Height (in)",
                 "Qty", "Unit price", "Subtotal", "Currency", "Status", "Link", "Notes"])
     for i in sorted(d.items, key=lambda i: (i.room or "~", i.position)):
         s = i.size_in or [None, None, None]
-        w.writerow([i.room, i.name, i.vendor, i.sku, i.category, i.finish, *s, i.qty,
+        w.writerow([i.room, i.name, i.vendor, i.sku, i.category, i.finish, (i.details or {}).get("materials", ""), *s, i.qty,
                     "" if i.price is None else f"{i.price:.2f}", f"{(i.price or 0) * (i.qty or 0):.2f}", i.currency,
                     i.status, i.url, i.notes])
     t = totals(list(d.items))
     w.writerow([])
-    w.writerow(["", "Total", "", "", "", "", "", "", "", t["units"], "", f"{t['total']:.2f}", d.currency])
+    w.writerow(["", "Total", "", "", "", "", "", "", "", "", t["units"], "", f"{t['total']:.2f}", d.currency])
     name = re.sub(r"[^\w-]+", "-", f"{(l.address if l else '')} {d.name}".strip()).strip("-")[:80] or "design"
     return Response(buf.getvalue(), media_type="text/csv",
                     headers={"Content-Disposition": f'attachment; filename="{name}.csv"'})
@@ -570,7 +591,10 @@ def _known_image(db: Session, url: str) -> bool:
     """Only photos of items someone added (or a link just imported) go through the proxy: it is not an open proxy."""
     if time.time() - _seen_images.get(url, 0) < 3600:
         return True
-    return db.scalar(select(DesignItem.id).where(DesignItem.image_url == url).limit(1)) is not None
+    if db.scalar(select(DesignItem.id).where(DesignItem.image_url == url).limit(1)) is not None:
+        return True
+    # gallery photos kept in an item's details
+    return db.scalar(select(DesignItem.id).where(DesignItem.details.cast(String).contains(url)).limit(1)) is not None
 
 
 @router.get("/img")

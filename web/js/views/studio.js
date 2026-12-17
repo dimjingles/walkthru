@@ -6,6 +6,7 @@ import { go } from '../main.js';
 import { CATEGORIES, CAT, DEFAULT_ELEV_IN, STATUSES, catLabel, photoColor, roomAt, statusLabel, toViewerItem } from '../furniture.js';
 import { bg, clear, confirmDialog, debounce, dims, h, icon, menu, modal, money, plural, prompt, toast } from '../ui.js';
 import { Viewer, viewerBar } from '../viewer.js';
+import { pickRoom, placeIn } from '../placement.js';
 
 export async function renderStudio(root, lid, designId) {
   const [l, dl] = await Promise.all([get('/listings/' + lid), get(`/listings/${lid}/designs`)]);
@@ -132,13 +133,21 @@ export async function renderStudio(root, lid, designId) {
       try {
         const p = await post('/import/product', { url });
         S.draft = { ...p, room: '', qty: 1, color: p.color || null };
+        autoRoom(S.draft);
         if (!p.color && p.image) photoColor(p.image).then((c) => { if (c && S.draft && !S.draft.colorTouched) { S.draft.color = c; drawAdder(); } });
         if (p.error) toast(`Couldn't read that page (${p.error}). Fill in what's missing.`);
       } catch (ex) { toast(ex.message, { error: true }); }
       drawAdder();
     } }, input, go1);
     clear(adder, form, h('div.row.tiny.muted', h('span.grow', 'We read the name, price, photo and size from the page.'),
-      h('button.btn.sm.ghost', { type: 'button', onclick: () => { S.draft = { name: '', category: 'sofa', size_in: CAT.sofa.size.slice(), qty: 1, currency: cur(), warnings: [], manual: true }; drawAdder(); } }, 'Add without a link')));
+      h('button.btn.sm.ghost', { type: 'button', onclick: () => { S.draft = { name: '', category: 'sofa', size_in: CAT.sofa.size.slice(), qty: 1, currency: cur(), warnings: [], manual: true }; autoRoom(S.draft); drawAdder(); } }, 'Add without a link')));
+  }
+  // pick the room from what the piece is and what its name says, unless the person chose one
+  function autoRoom(d) {
+    if (d.roomTouched) return;
+    const r = pickRoom(house, { name: d.name, category: d.category }, items());
+    d.room = r && rooms.some((x) => x.name === r.name) ? r.name : '';
+    d.autoRoom = !!d.room;
   }
 
   function draftCard(d) {
@@ -146,13 +155,17 @@ export async function renderStudio(root, lid, designId) {
     const priceI = h('input', { type: 'number', min: 0, step: '0.01', value: d.price ?? '', placeholder: 'Price', 'aria-label': 'Price' });
     const catS = h('select', { 'aria-label': 'Type', onchange: () => {
       if (d.size_estimated !== false || d.manual) { const s = CAT[catS.value].size; [wI.value, dI.value, hI.value] = s; }
+      d.category = catS.value; d.name = nameI.value;
+      if (!d.roomTouched) { autoRoom(d); roomS.value = d.room; roomNote.hidden = !d.autoRoom; }
     } }, CATEGORIES.map(([k, label]) => h('option', { value: k, selected: k === d.category }, label)));
     const s = d.size_in || CAT[d.category || 'decor'].size;
     const wI = h('input', { type: 'number', min: 0, step: '0.1', value: s[0], 'aria-label': 'Width in inches' });
     const dI = h('input', { type: 'number', min: 0, step: '0.1', value: s[1], 'aria-label': 'Depth in inches' });
     const hI = h('input', { type: 'number', min: 0, step: '0.1', value: s[2], 'aria-label': 'Height in inches' });
     const colI = h('input', { type: 'color', value: d.color || '#b8b2a8', 'aria-label': 'Colour', oninput: () => { d.colorTouched = true; } });
-    const roomS = h('select', { 'aria-label': 'Room' }, h('option', { value: '' }, 'Choose a room…'), rooms.map((r) => h('option', { value: r.name, selected: r.name === d.room }, r.name)));
+    const roomS = h('select', { 'aria-label': 'Room', onchange: () => { d.roomTouched = true; d.room = roomS.value; roomNote.hidden = true; } },
+      h('option', { value: '' }, 'Choose a room…'), rooms.map((r) => h('option', { value: r.name, selected: r.name === d.room }, r.name)));
+    const roomNote = h('span.tiny.muted', { hidden: !d.autoRoom }, ' · picked for you');
     const warn = [];
     if (d.error) warn.push("The store didn't let us read the page.");
     if ((d.warnings || []).includes('price') && !d.manual) warn.push('Add the price.');
@@ -163,18 +176,26 @@ export async function renderStudio(root, lid, designId) {
       category: catS.value, size_in: [Number(wI.value) || 1, Number(dI.value) || 1, Number(hI.value) || 1], color: colI.value,
       description: (d.description || '').slice(0, 4000), dims_text: d.dims_text || '', finish: d.color_name || '', room: roomS.value,
       elev: (DEFAULT_ELEV_IN[catS.value] || 0) / 12,
+      details: { materials: d.materials || '', availability: d.availability || '', variant: d.variant || '', specs: d.specs || {},
+        images: d.images || [], sources: d.sources || [] },
     });
     const add = async (place) => {
       const body = collect();
-      if (place && body.room) {
-        const r = rooms.find((x) => x.name === body.room);
-        if (r) { body.level = r.level; body.at = (r.label || r.at).slice(); }
+      let spot = null;
+      if (place) {
+        // a sensible spot: against a wall, in front of the sofa, beside the bed... clear of doors and other pieces
+        const r = rooms.find((x) => x.name === body.room) || pickRoom(house, body, items());
+        if (r) {
+          spot = placeIn(house, r, body, items());
+          Object.assign(body, { room: r.name, level: spot.level, at: spot.at, face: spot.face });
+          if (spot.elev != null) body.elev = spot.elev;
+        }
       }
       const it = await post(`/designs/${design.id}/items`, body);
       design.items.push(it); S.draft = null; recompute(); refreshViewer.flush(); drawAll();
       select(it.id);
       if (place && !it.placed) startPlacing(it.id);
-      else if (it.placed) { viewer.send('focus', { id: it.id }); toast('Added. Drag it in the 3D view to move it.'); }
+      else if (it.placed) { viewer.send('focus', { id: it.id }); toast(`Placed in the ${it.room ? it.room.toLowerCase() : 'room'}, ${spot ? spot.how : ''}. Drag it to move it, R to rotate.`, { ms: 5000 }); }
       else toast('Added to the list');
     };
     return h('div.draft',
@@ -183,12 +204,27 @@ export async function renderStudio(root, lid, designId) {
           h('div.row', priceI, h('span.small.muted', d.currency || cur())),
           h('div.tiny.muted.ellipsis', [d.vendor, d.dims_text].filter(Boolean).join(' · ')))),
       warn.length ? h('div.warn', warn.join(' ')) : null,
-      h('div.grid2', h('label.field', 'Type', catS), h('label.field', 'Room', roomS)),
+      draftFacts(d),
+      h('div.grid2', h('label.field', 'Type', catS), h('label.field', h('span', 'Room', roomNote), roomS)),
       h('div', h('div.tiny.muted', { style: { marginBottom: '5px', fontWeight: 600 } }, 'Size in inches (W × D × H)'), h('div.row', wI, dI, hI, colI)),
       h('div.row.wrap',
         h('button.btn.primary', { type: 'button', onclick: () => add(true).catch((e) => toast(e.message, { error: true })) }, icon('pin'), 'Add to room'),
         h('button.btn', { type: 'button', onclick: () => add(false).catch((e) => toast(e.message, { error: true })) }, 'Just the list'),
         h('span.spacer'), h('button.btn.ghost', { type: 'button', onclick: () => { S.draft = null; drawAdder(); } }, 'Cancel')));
+  }
+
+  // what else the page told us, so the person can check it before adding
+  function draftFacts(d) {
+    const facts = [];
+    if (d.materials) facts.push(['Materials', d.materials]);
+    if (d.color_name) facts.push(['Colour', d.color_name]);
+    if (d.availability) facts.push(['Availability', d.availability]);
+    const specs = Object.entries(d.specs || {}).slice(0, 4);
+    for (const [k, v] of specs) facts.push([k, v]);
+    if (!facts.length && !d.ai) return null;
+    return h('div.facts',
+      facts.length ? h('dl.dl.tight', facts.map(([k, v]) => [h('dt', k), h('dd', v)])) : null,
+      d.ai ? h('div.tiny.muted', 'Filled in by reading the store page with AI. Check the price and size before ordering.') : null);
   }
 
   // ───────── placing ─────────

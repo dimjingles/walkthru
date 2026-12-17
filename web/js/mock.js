@@ -128,6 +128,50 @@ export function guessFromUrl(url) {
     fetched: false, warnings: ['price', 'size', 'image'], error: 'the preview has no server to read store pages' };
 }
 
+// The hosted preview cannot fetch store pages, but where the page may ask Claude with web search it looks the product
+// up by its link, store and name. Only the product link and the name read from it are sent. Null when unavailable.
+let samplePromise = null;
+async function askClaude(guess) {
+  try {
+    if (!window.claude || typeof window.claude.use !== 'function') return null;
+    samplePromise = samplePromise || window.claude.use('sample');
+    const sample = await samplePromise;
+    if (!sample) return null;
+    const lim = sample.limits ? await sample.limits() : {};
+    if (!lim.webSearch) return null;
+    const cats = Object.keys(CAT).join(', ');
+    const v = await sample.json(`Find this furniture or decor product and report its details from the store's own listing.
+Product page: ${guess.url}
+Store: ${guess.vendor}. The link suggests it is called "${guess.name}".
+Search the web for that exact product (store site first). Use only facts you find; leave a field null when you are not sure. Do not guess prices.
+Reply with JSON only, this shape:
+{"name": string, "vendor": string, "price": number|null, "currency": "CAD"|"USD"|..., "sku": string|null,
+ "category": one of [${cats}], "width_in": number|null, "depth_in": number|null, "height_in": number|null, "dims_text": string|null,
+ "color_name": string|null, "materials": string|null, "description": string|null (2-3 sentences),
+ "specs": {label: value} (up to 10, e.g. Seat height, Weight capacity, Assembly), "availability": string|null,
+ "images": [https image URLs from the store], "source_urls": [pages you used]}`, { webSearch: true, modelTier: 'default' });
+    if (!v || typeof v !== 'object' || !v.name) return null;
+    const num = (x) => (typeof x === 'number' && isFinite(x) && x > 0 ? x : null);
+    const str = (x, n = 400) => (typeof x === 'string' ? x.slice(0, n) : '');
+    const https = (a) => (Array.isArray(a) ? a.filter((u) => typeof u === 'string' && /^https:\/\//.test(u)).slice(0, 8) : []);
+    const category = CAT[v.category] ? v.category : guess.category;
+    const w = num(v.width_in), d = num(v.depth_in), hgt = num(v.height_in);
+    const images = https(v.images);
+    return { ...guess, name: str(v.name, 200) || guess.name, vendor: str(v.vendor, 80) || guess.vendor, sku: str(v.sku, 60),
+      price: num(v.price), currency: /^[A-Z]{3}$/.test(v.currency) ? v.currency : guess.currency, category,
+      size_in: w && d && hgt ? [w, d, hgt] : CAT[category].size.slice(), size_estimated: !(w && d && hgt),
+      dims_text: str(v.dims_text, 200), color_name: str(v.color_name, 80), materials: str(v.materials, 300), description: str(v.description, 1200),
+      specs: v.specs && typeof v.specs === 'object' && !Array.isArray(v.specs)
+        ? Object.fromEntries(Object.entries(v.specs).filter(([, x]) => ['string', 'number'].includes(typeof x)).slice(0, 12).map(([a, x]) => [str(a, 60), str(String(x), 200)])) : {},
+      availability: str(v.availability, 80), images, image_url: images[0] || '', image: images[0] || null, sources: https(v.source_urls),
+      fetched: true, ai: true, error: null,
+      warnings: [num(v.price) == null ? 'price' : null, !(w && d && hgt) ? 'size' : null].filter(Boolean) };
+  } catch (e) {
+    if (e && e.code === 'not_granted') samplePromise = Promise.resolve(null);
+    return null;
+  }
+}
+
 // ───────── routes ─────────
 const R = [];
 const on = (m, re, fn) => R.push([m, new RegExp('^' + re + '$'), fn]);
@@ -211,7 +255,10 @@ on('GET', '/items', (b, m, q) => {
   return { items: rows.map(({ i, d }) => { const l = DB.listings.find((x) => x.id === d.listing_id) || {}; return { ...itemOut(i), design_name: d.name, listing_address: l.title || l.address }; }),
     totals: totals(rows.map((r) => r.i)) };
 });
-on('POST', '/import/product', (b) => { try { return guessFromUrl(b.url); } catch { err(400, 'Paste a link that starts with http:// or https://'); } });
+on('POST', '/import/product', async (b) => {
+  let guess; try { guess = guessFromUrl(b.url); } catch { err(400, 'Paste a link that starts with http:// or https://'); }
+  return (await askClaude(guess)) || guess;
+});
 
 on('GET', '/public/([\\w-]+)', (b, [tok]) => { const l = shared(tok); const o = listingOut(l); delete o.share_token; o.agent = { name: DB.user.name, brokerage: DB.user.brokerage, email: DB.user.email, phone: DB.user.phone }; return o; });
 on('GET', '/public/([\\w-]+)/model', (b, [tok]) => model(shared(tok)));

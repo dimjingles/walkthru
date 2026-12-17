@@ -58,6 +58,33 @@ export async function itemDirectory(root, { listing }) {
     return h('th' + (cls ? '.' + cls : ''), { 'aria-sort': sort.key === key ? (sort.dir > 0 ? 'ascending' : 'descending') : null, scope: 'col',
       onclick: () => { sort = { key, dir: sort.key === key ? -sort.dir : 1 }; draw(); } }, label, sort.key === key ? (sort.dir > 0 ? ' ↑' : ' ↓') : '');
   }
+  const open = new Set();
+  function toggle(i) { open.has(i.id) ? open.delete(i.id) : open.add(i.id); draw(); }
+
+  // Everything read from the product page: photos, description, size, materials, specs and where it came from.
+  function details(i) {
+    const d = i.details || {};
+    const photos = [...new Set([i.image, ...(d.photos || d.images || [])].filter(Boolean))].slice(0, 8);
+    const big = h('div.big', { style: bg(photos[0]) });
+    const host = (u) => { try { return new URL(u).hostname.replace(/^www\./, ''); } catch { return u; } };
+    const facts = [
+      ['Store', i.vendor], ['SKU', i.sku], ['Type', catLabel(i.category)], ['Size', dims(i.size_in)],
+      ['Colour / finish', i.finish], ['Materials', d.materials], ['Availability', d.availability], ['Option', d.variant],
+      ['Price', i.price == null ? null : money(i.price, i.currency, { cents: i.price % 1 !== 0 })],
+      ['Room', [i.room, i.design_name].filter(Boolean).join(' · ')]].filter(([, v]) => v);
+    return h('div.item-detail',
+      photos.length ? h('div.gallery', big, photos.length > 1 ? h('div.strip', photos.map((u) => h('button.ph', { type: 'button', style: bg(u), 'aria-label': 'Show photo', onclick: () => Object.assign(big.style, bg(u)) }))) : null) : null,
+      h('div.stack',
+        i.description ? h('p.desc', i.description) : null,
+        h('dl.dl.tight', facts.map(([k, v]) => [h('dt', k), h('dd', v)])),
+        Object.keys(d.specs || {}).length ? [h('h4', 'From the product page'), h('dl.dl.tight', Object.entries(d.specs).map(([k, v]) => [h('dt', k), h('dd', String(v))]))] : null,
+        i.notes ? h('p.small', h('b', 'Notes: '), i.notes) : null,
+        h('div.row', { style: { gap: '6px', flexWrap: 'wrap' } },
+          i.url ? h('a.btn.sm', { href: i.url, target: '_blank', rel: 'noopener noreferrer' }, icon('ext'), 'Product page') : null,
+          h('a.btn.sm', { href: studioLink(i) }, icon('cube'), 'See it in 3D')),
+        (d.sources || []).filter((u) => u !== i.url).length ? h('p.tiny.muted', 'Details also checked on ', d.sources.filter((u) => u !== i.url).map(host).join(', '), '.') : null));
+  }
+
   function draw() {
     const list = rows();
     const total = list.reduce((a, i) => a + (i.price || 0) * (i.qty || 0), 0);
@@ -65,9 +92,9 @@ export async function itemDirectory(root, { listing }) {
     clear(tableWrap, h('table.items',
       h('thead', h('tr', h('th', { 'aria-label': 'Photo' }), th('name', 'Item'), th('room', 'Room'), !listing ? th('listing_address', 'Home') : null,
         th('design_name', 'Design'), th('status', 'Status'), th('qty', 'Qty', 'r'), th('price', 'Unit', 'r'), th('subtotal', 'Subtotal', 'r'), h('th', { 'aria-label': 'Links' }))),
-      h('tbody', list.map((i) => h('tr',
+      h('tbody', list.flatMap((i) => [h('tr' + (open.has(i.id) ? '.open' : ''),
         h('td', h('div.thumb', { style: bg(i.image) })),
-        h('td', h('div.name', i.name), h('div.tiny.muted', [i.vendor, catLabel(i.category), i.finish].filter(Boolean).join(' · ')), h('div.tiny.muted', dims(i.size_in))),
+        h('td', h('button.linkish.name', { type: 'button', 'aria-expanded': String(open.has(i.id)), title: 'Show details', onclick: () => toggle(i) }, i.name, h('span.chev', open.has(i.id) ? ' ▾' : ' ▸')), h('div.tiny.muted', [i.vendor, catLabel(i.category), i.finish].filter(Boolean).join(' · ')), h('div.tiny.muted', dims(i.size_in))),
         h('td', i.room || h('span.muted', '—')),
         !listing ? h('td.small', i.listing_address) : null,
         h('td.small', h('a', { href: studioLink(i) }, i.design_name)),
@@ -77,14 +104,16 @@ export async function itemDirectory(root, { listing }) {
         h('td.r.num', i.price == null ? h('span.muted', '—') : h('b', money(i.price * (i.qty || 0), i.currency, { cents: (i.price * (i.qty || 0)) % 1 !== 0 }))),
         h('td.r.links', h('div.row', { style: { justifyContent: 'flex-end', gap: '2px' } },
           i.url ? h('a.btn.sm.ghost.icon', { href: i.url, target: '_blank', rel: 'noopener noreferrer', title: 'Product page', 'aria-label': 'Product page' }, icon('ext')) : null,
-          h('a.btn.sm.ghost.icon', { href: studioLink(i), title: 'Open in studio', 'aria-label': 'Open in studio' }, icon('cube'))))))),
+          h('a.btn.sm.ghost.icon', { href: studioLink(i), title: 'Open in studio', 'aria-label': 'Open in studio' }, icon('cube'))))),
+        open.has(i.id) ? h('tr.detail-row', h('td', { colspan: listing ? 9 : 10 }, details(i))) : null].filter(Boolean))),
       h('tfoot', h('tr', h('td'), h('td', plural(list.length, 'item')), h('td', { colspan: listing ? 3 : 4 }), h('td.r.num', list.reduce((a, i) => a + (i.qty || 0), 0)), h('td'),
         h('td.r.num', money(total, cur, { cents: total % 1 !== 0 })), h('td')))));
     clear(cards, list.map((i) => h('div.irow',
       h('div.thumb', { style: bg(i.image) }),
-      h('div.grow', h('div.name', i.name), h('div.meta', [i.room, i.vendor].filter(Boolean).join(' · ')), h('div.meta', statusLabel(i.status), listing ? '' : ' · ' + i.listing_address),
+      h('div.grow', h('button.linkish.name', { type: 'button', 'aria-expanded': String(open.has(i.id)), onclick: () => toggle(i) }, i.name, h('span.chev', open.has(i.id) ? ' ▾' : ' ▸')), h('div.meta', [i.room, i.vendor].filter(Boolean).join(' · ')), h('div.meta', statusLabel(i.status), listing ? '' : ' · ' + i.listing_address),
         h('div.row', { style: { marginTop: '6px', gap: '6px' } }, i.url ? h('a.btn.sm', { href: i.url, target: '_blank', rel: 'noopener noreferrer' }, 'Product ↗') : null, h('a.btn.sm', { href: studioLink(i) }, 'Studio'))),
-      h('div.price.num', money((i.price || 0) * (i.qty || 0), i.currency), i.qty > 1 ? h('div.tiny.muted', `${i.qty} × ${money(i.price, i.currency)}`) : null))),
+      h('div.price.num', money((i.price || 0) * (i.qty || 0), i.currency), i.qty > 1 ? h('div.tiny.muted', `${i.qty} × ${money(i.price, i.currency)}`) : null),
+      open.has(i.id) ? h('div.full', details(i)) : null)),
       h('div', { style: { padding: '12px 16px', fontWeight: 700, display: 'flex', justifyContent: 'space-between' } }, h('span', plural(list.length, 'item')), h('span', money(total, cur))));
     drawSummary(list);
   }
