@@ -52,8 +52,8 @@ Client share page: `/s/{share_token}` (web app; embeds the tour). Bare tour: `/t
 
 Processing (`server/pipeline/`): RoomPlan scan to editable house model (squares up the scan, merges
 walls scanned from both sides, attaches doors and windows, furniture, named rooms, multi-floor),
-2D floor plan SVG, cover photo pick, nerfstudio/gsplat `transforms.json` with a LiDAR point cloud, and
-splat training when `WALKTHRU_SPLAT_CMD` is set (e.g. gsplat's `simple_trainer.py` on a GPU box).
+2D floor plan SVG, cover photo pick, nerfstudio `transforms.json` with a coloured LiDAR point cloud, and
+Gaussian splat training (see "Photoreal tour" below).
 Jobs are queued in the database; failures retry up to 3 times and land on the listing with a reason.
 
 Every module in `server/app/routers/` that defines `router` is included automatically.
@@ -79,10 +79,39 @@ python3 -m venv .venv && .venv/bin/pip install -r requirements-dev.txt
 | `WALKTHRU_SECRET` | key file in `WALKTHRU_DATA` | signs owners' tour links (`?key=`, 24 h) |
 | `WALKTHRU_PUBLIC_URL` | `http://localhost:8000` | used in share links |
 | `WALKTHRU_INLINE_WORKER` | `1` | `0` when running `python -m app.worker` separately |
-| `WALKTHRU_SPLAT_CMD` | empty | splat trainer command with `{data}` and `{out}` |
+| `WALKTHRU_SPLAT_BACKEND` | `none` | `brush`, `opensplat`, `command`, `remote` or `none` (see below) |
+| `WALKTHRU_SPLAT_STEPS` | 15000 | training steps |
+| `WALKTHRU_BRUSH` / `WALKTHRU_OPENSPLAT` | `brush` / `opensplat` | trainer binary paths |
+| `WALKTHRU_SPLAT_CMD` | empty | any trainer: command with `{data}`, `{out}`, `{steps}` that leaves a `.ply` in `{out}` |
+| `WALKTHRU_GPU_URL`, `WALKTHRU_GPU_TOKEN` | empty | GPU worker for `remote` |
 | `WALKTHRU_CORS_ORIGINS` | localhost:3000,5173 | web app origins |
 | `ANTHROPIC_API_KEY` | empty | optional; lets the furniture importer read product pages with Claude (`pip install anthropic`). Without it, import still works but reads less |
 | `WALKTHRU_MAX_FILE_MB`, `WALKTHRU_MAX_LISTING_GB` | 200, 8 | upload limits |
+
+## Photoreal tour (Gaussian splat)
+
+The phone records posed photos (2 per second) with LiDAR depth while RoomPlan scans. ARKit already knows
+every camera pose, so there is no COLMAP step: `pipeline/frames_to_nerfstudio.py` writes `transforms.json`
+plus a coloured LiDAR seed cloud, and `pipeline/splat.py` trains with the configured backend, writes
+`splat/scene.ply` (full quality, downloadable) and `splat/scene.splat` (about half the size, for the web),
+and moves the splat back into ARKit metres if a trainer re-normalised it. `house.json` carries
+`source.worldToModel`, the matrix from ARKit metres to the floor-plan model's space, so the splat, the
+floor plan, measurements and furniture line up.
+
+Backends:
+- `brush`: [Brush](https://github.com/ArthurBrussee/brush), one binary, trains on Apple GPUs (Metal) and NVIDIA/AMD (Vulkan). Use on a MacBook.
+- `opensplat`: [OpenSplat](https://github.com/pierotofy/OpenSplat), Metal or CUDA.
+- `command`: anything else (gsplat, nerfstudio splatfacto) through `WALKTHRU_SPLAT_CMD`.
+- `remote`: send the dataset to `server/gpu_worker` on a rented NVIDIA GPU (RunPod, Modal, Lambda). Build it with `docker build -f server/gpu_worker/Dockerfile .` and run it with `WORKER_TOKEN`; point `WALKTHRU_GPU_URL`/`WALKTHRU_GPU_TOKEN` at it.
+
+Viewer: `server/splat-viewer/` (three.js 0.180 + [Spark](https://sparkjs.dev) 2.4, vendored) at
+`/photoreal/{id}/?key=...` (the listing's `photoreal_url`) and `/photoreal/t/{share_token}/` for share links.
+Walk with WASD or the on-screen pad, jump between rooms, and toggle the floor-plan lines to check alignment.
+
+Try it without a phone: `python tests/sample_capture.py /tmp/sample` renders the test apartment in the
+tour viewer (headless Chromium via node `playwright`, three r128 from npm in `THREE_JS`) into 150 posed
+photos with depth, saved exactly like a phone scan. `tests/fake_trainer.py` is a no-GPU stand-in trainer
+(depth points as splats) for checking the plumbing.
 
 ## Build the iPhone app
 

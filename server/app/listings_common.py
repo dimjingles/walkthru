@@ -67,6 +67,7 @@ def listing_out(l: Listing, db: Optional[Session] = None) -> dict:
         "model_url": f"{base}/api/v1/listings/{l.id}/model" if ready else None,
         "viewer_url": f"{base}/tours/{l.id}/?key={view_key(l.id)}" if ready else None,
         "splat_url": f"{base}/api/v1/listings/{l.id}/files/splat/scene.ply" if (l.summary or {}).get("splat") else None,
+        "photoreal_url": f"{base}/photoreal/{l.id}/?key={view_key(l.id)}" if ready and (l.summary or {}).get("splat") else None,
         "cover_url": f"{base}/api/v1/listings/{l.id}/cover.jpg" if l.cover_path else None,
         "model_version": l.model_version,
         "created_at": l.created_at.isoformat() if l.created_at else None,

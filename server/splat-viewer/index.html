@@ -1,0 +1,42 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>Photoreal tour</title>
+<style>
+:root { --navy: rgba(20, 32, 44, 0.86); --paper: #f3efe6; --muted: #a9b4bf; --brass: #e2a93c; --line: rgba(243, 239, 230, 0.18); color-scheme: dark; }
+* { box-sizing: border-box; }
+html, body { height: 100%; margin: 0; background: #11161c; color: var(--paper); font: 14px/1.4 "Figtree", "Segoe UI", system-ui, sans-serif; overflow: hidden; }
+#view { position: fixed; inset: 0; width: 100%; height: 100%; display: block; touch-action: none; cursor: grab; }
+.card { position: fixed; background: var(--navy); border: 1px solid var(--line); border-radius: 10px; backdrop-filter: blur(6px); }
+#panel { top: 12px; left: 12px; width: 230px; padding: 12px; display: flex; flex-direction: column; gap: 10px; }
+h1 { font-size: 14px; letter-spacing: 0.16em; text-transform: uppercase; margin: 0; }
+.lab { font-size: 11px; letter-spacing: 0.08em; text-transform: uppercase; color: var(--muted); }
+select, button { font: 500 13px/1 inherit; color: var(--paper); background: rgba(243, 239, 230, 0.07); border: 1px solid var(--line); border-radius: 7px; padding: 8px; cursor: pointer; width: 100%; }
+button[aria-pressed="true"] { background: var(--brass); border-color: var(--brass); color: #14202c; font-weight: 600; }
+label { display: flex; gap: 8px; align-items: center; font-size: 13px; }
+#status { position: fixed; bottom: 14px; left: 50%; transform: translateX(-50%); padding: 8px 14px; font-size: 13px; }
+#help { color: var(--muted); font-size: 12px; }
+#pad { position: fixed; right: 16px; bottom: 16px; display: none; grid-template-columns: repeat(3, 52px); gap: 6px; }
+#pad button { height: 52px; font-size: 18px; }
+body.touch #pad { display: grid; }
+body.touch #help { display: none; }
+</style>
+<script type="importmap">
+{ "imports": { "three": "./vendor/three.module.min.js", "three/addons/": "./vendor/addons/", "@sparkjsdev/spark": "./vendor/spark.module.min.js" } }
+</script>
+</head>
+<body>
+<canvas id="view"></canvas>
+<div id="panel" class="card">
+  <h1 id="title">Photoreal tour</h1>
+  <div><div class="lab">Go to room</div><select id="rooms"></select></div>
+  <label><input type="checkbox" id="plan"> Show floor plan lines</label>
+  <div id="help">Drag to look around. W A S D or the arrow keys to walk, Q and E to go down and up.</div>
+</div>
+<div id="pad"><span></span><button data-k="KeyW" aria-label="Forward">▲</button><span></span><button data-k="KeyA" aria-label="Left">◀</button><button data-k="KeyS" aria-label="Back">▼</button><button data-k="KeyD" aria-label="Right">▶</button></div>
+<div id="status" class="card">Loading…</div>
+<script type="module" src="splat.js"></script>
+</body>
+</html>

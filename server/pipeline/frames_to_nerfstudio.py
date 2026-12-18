@@ -19,6 +19,7 @@ import json
 import shutil
 import struct
 from pathlib import Path
+from typing import Optional
 
 
 def read_frames(raw: Path) -> list[tuple[Path, dict]]:
@@ -64,7 +65,7 @@ def build(raw: Path, out: Path, copy_images: bool = True) -> dict:
                 shutil.copyfile(room / d["file"], out / "depth" / dname)
             e["depth_file_path"] = f"depth/{dname}"
             e["depth_w"], e["depth_h"] = d["width"], d["height"]
-            points += sample_points(room / d["file"], d["width"], d["height"], f, step=24)
+            points += sample_points(room / d["file"], d["width"], d["height"], f, step=24, photo=src)
         entries.append(e)
     meta = {
         "camera_model": "OPENCV",
@@ -82,11 +83,19 @@ def build(raw: Path, out: Path, copy_images: bool = True) -> dict:
     return {"frames": len(entries), "points": len(points)}
 
 
-def sample_points(path: Path, w: int, h: int, f: dict, step: int) -> list[tuple[float, float, float]]:
-    """Back-project every `step`-th LiDAR pixel into world space."""
+def sample_points(path: Path, w: int, h: int, f: dict, step: int, photo: Optional[Path] = None) -> list[tuple]:
+    """Back-project every `step`-th LiDAR pixel into world space, coloured from the photo (trainers seed
+    splats from these, so colour helps them converge faster)."""
     data = path.read_bytes()
     if len(data) < w * h * 4:
         return []
+    img = None
+    if photo is not None and photo.exists():
+        try:
+            from PIL import Image
+            img = Image.open(photo).convert("RGB").resize((w, h))
+        except Exception:  # noqa: BLE001 - colour is a nice-to-have
+            img = None
     # depth map is lower resolution than the photo; scale intrinsics to it
     sx, sy = w / f["width"], h / f["height"]
     fx, fy, cx, cy = f["fx"] * sx, f["fy"] * sy, f["cx"] * sx, f["cy"] * sy
@@ -99,16 +108,18 @@ def sample_points(path: Path, w: int, h: int, f: dict, step: int) -> list[tuple[
                 continue
             # camera frame: x right, y up, looking down -z (image v grows downward)
             xc, yc, zc = (u - cx) / fx * z, -(v - cy) / fy * z, -z
-            pts.append(tuple(M[r][0] * xc + M[r][1] * yc + M[r][2] * zc + M[r][3] for r in range(3)))
+            rgb = img.getpixel((u, v)) if img else (128, 128, 128)
+            pts.append(tuple(M[r][0] * xc + M[r][1] * yc + M[r][2] * zc + M[r][3] for r in range(3)) + tuple(rgb))
     return pts
 
 
-def write_ply(path: Path, pts: list[tuple[float, float, float]]) -> None:
+def write_ply(path: Path, pts: list[tuple]) -> None:
     with path.open("wb") as fh:
         fh.write(f"ply\nformat binary_little_endian 1.0\nelement vertex {len(pts)}\n"
-                 "property float x\nproperty float y\nproperty float z\nend_header\n".encode())
+                 "property float x\nproperty float y\nproperty float z\n"
+                 "property uchar red\nproperty uchar green\nproperty uchar blue\nend_header\n".encode())
         for p in pts:
-            fh.write(struct.pack("<3f", *p))
+            fh.write(struct.pack("<3f3B", *p))
 
 
 def main() -> None:

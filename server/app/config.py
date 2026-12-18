@@ -22,7 +22,8 @@ class Settings:
     s3_endpoint: str = field(default_factory=lambda: os.environ.get("WALKTHRU_S3_ENDPOINT", ""))
     # run processing jobs in a thread inside the API process (handy locally); production runs `python -m app.worker`
     inline_worker: bool = field(default_factory=lambda: _bool("WALKTHRU_INLINE_WORKER", True))
-    splat_cmd: str = field(default_factory=lambda: os.environ.get("WALKTHRU_SPLAT_CMD", ""))
+    # splat trainer: brush | opensplat | command | remote | none (see pipeline/splat.py); empty = decide from env
+    splat_backend: str = field(default_factory=lambda: os.environ.get("WALKTHRU_SPLAT_BACKEND", ""))
     cors_origins: list[str] = field(default_factory=lambda: [o for o in os.environ.get(
         "WALKTHRU_CORS_ORIGINS", "http://localhost:3000,http://localhost:5173").split(",") if o])
     max_file_bytes: int = field(default_factory=lambda: int(os.environ.get("WALKTHRU_MAX_FILE_MB", "200")) * 1024 * 1024)

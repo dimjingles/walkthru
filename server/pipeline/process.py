@@ -12,19 +12,18 @@
     cover.jpg                 the sharpest wide photo, for listing cards
     house.usdz                copied through for Quick Look / AR
     splat/transforms.json     posed photos for Gaussian splat training
-    splat/scene.ply           trained splat (only when a trainer command is configured)
+    splat/scene.ply           trained splat (only when a trainer is configured, see splat.py)
+    splat/scene.splat         the same, compact, for the web viewer
 """
 from __future__ import annotations
 
 import hashlib
 import json
-import shlex
 import shutil
-import subprocess
 from pathlib import Path
 from typing import Callable, Optional
 
-from pipeline import floorplan, frames_to_nerfstudio, roomplan_to_house
+from pipeline import floorplan, frames_to_nerfstudio, roomplan_to_house, splat
 
 
 def _noop(_: str) -> None:
@@ -65,7 +64,7 @@ def pick_cover(raw: Path) -> Optional[Path]:
     return best
 
 
-def process(raw: Path, out: Path, title: str = "Scanned home", splat_cmd: str = "",
+def process(raw: Path, out: Path, title: str = "Scanned home", splat_backend: Optional[str] = None,
             progress: Callable[[str], None] = _noop) -> dict:
     out.mkdir(parents=True, exist_ok=True)
     (out / "tour").mkdir(exist_ok=True)
@@ -97,26 +96,22 @@ def process(raw: Path, out: Path, title: str = "Scanned home", splat_cmd: str = 
         summary["cover"] = "cover.jpg"
 
     progress("Preparing photos for the photoreal tour")
+    want_splat = (splat_backend or splat.backend_from_env()) != "none"
     try:
-        photos = frames_to_nerfstudio.build(raw, out / "splat", copy_images=bool(splat_cmd))
+        photos = frames_to_nerfstudio.build(raw, out / "splat", copy_images=want_splat)
     except ValueError:
         photos = {"frames": 0}
         warnings.append("No photos were uploaded, so only the floor plan model is available.")
     summary["photos"] = photos["frames"]
 
     summary["splat"] = False
-    if splat_cmd and photos["frames"] >= 20:
-        progress("Training the photoreal scene (about 20 to 40 minutes)")
-        result = out / "splat" / "result"
-        cmd = splat_cmd.format(data=out / "splat", out=result)
-        r = subprocess.run(shlex.split(cmd), capture_output=True, text=True)
-        if r.returncode != 0:
-            raise RuntimeError("splat training failed: " + r.stderr[-2000:])
-        plys = sorted(result.rglob("*.ply"), key=lambda p: p.stat().st_mtime)
-        if plys:
-            shutil.copyfile(plys[-1], out / "splat" / "scene.ply")
+    if want_splat and photos["frames"] >= 20:
+        progress("Training the photoreal scene (about 10 to 40 minutes)")
+        info = splat.train(out / "splat", out / "splat", backend=splat_backend, log=lambda m: None)
+        if info:
             summary["splat"] = True
-        shutil.rmtree(result, ignore_errors=True)
+            summary["splat_info"] = info
+            summary["splat_url"] = "splat/scene.splat"
     elif photos["frames"] and photos["frames"] < 20:
         warnings.append("Too few photos for a photoreal tour; scan rooms more slowly next time.")
 

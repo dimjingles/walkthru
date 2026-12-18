@@ -158,3 +158,53 @@ def test_failed_processing_is_reported(client):
 
 def test_health(client):
     assert client.get("/api/v1/health").json()["ok"] is True
+
+
+TINY_TRAINER = """
+import sys, numpy as np
+sys.path.insert(0, {root!r})
+from pipeline.splat import write_ply
+n = 500
+rng = np.random.default_rng(1)
+g = dict(xyz=rng.uniform([0, 0, -1], [3, 2.6, 1], (n, 3)).astype('f4'), dc=np.zeros((n, 3), 'f4'),
+         opacity=np.ones(n, 'f4'), scale=np.full((n, 3), -4, 'f4'), rot=np.tile(np.float32([1, 0, 0, 0]), (n, 1)))
+import pathlib; out = pathlib.Path(sys.argv[2]); out.mkdir(parents=True, exist_ok=True)
+write_ply(out / 'point_cloud.ply', g)
+"""
+
+
+def test_photoreal_tour(client, tmp_path, monkeypatch):
+    """With a trainer configured, processing makes a splat and the photoreal page serves it."""
+    from pathlib import Path
+    script = tmp_path / "tiny_trainer.py"
+    script.write_text(TINY_TRAINER.format(root=str(Path(__file__).resolve().parent.parent)))
+    monkeypatch.setenv("WALKTHRU_SPLAT_BACKEND", "command")
+    monkeypatch.setenv("WALKTHRU_SPLAT_CMD", f"python3 {script} {{data}} {{out}}")
+    h = signup(client)
+    lid = client.post("/api/v1/listings", headers=h, json={"address": "5 Splat Rd"}).json()["id"]
+    files = files_for_room()
+    uid = client.post(f"/api/v1/listings/{lid}/uploads", headers=h, json={"files": manifest(files)}).json()["upload_id"]
+    for p, b in files.items():
+        client.put(f"/api/v1/uploads/{uid}/files/{p}", headers=h, content=b)
+    assert client.post(f"/api/v1/uploads/{uid}/complete", headers=h).status_code == 200
+    assert run_next() is True
+    l = client.get(f"/api/v1/listings/{lid}", headers=h).json()
+    assert l["status"] == "ready", l
+    assert l["summary"]["splat"] is True and l["summary"]["splat_info"]["splats"] == 500
+    assert l["photoreal_url"].startswith(f"http://testserver/photoreal/{lid}/?key=")
+
+    key = l["photoreal_url"].split("key=")[1]
+    assert "splat.js" in client.get(f"/photoreal/{lid}/").text
+    assert client.get(f"/photoreal/{lid}/vendor/spark.module.min.js").status_code == 200
+    assert client.get(f"/photoreal/{lid}/../app/config.py").status_code == 404
+    assert client.get(f"/photoreal/{lid}/data/scene.splat").status_code == 404          # private, no key
+    body = client.get(f"/photoreal/{lid}/data/scene.splat?key={key}").content
+    assert len(body) == 500 * 32
+    model = client.get(f"/photoreal/{lid}/data/house.json", headers=h).json()
+    assert len(model["source"]["worldToModel"]) == 16
+
+    tok = client.post(f"/api/v1/listings/{lid}/share", headers=h).json()["share_token"]
+    pub = client.get(f"/api/v1/public/{tok}").json()
+    assert pub["photoreal_url"] == f"http://testserver/photoreal/t/{tok}/" and pub["splat_url"] is None
+    assert len(client.get(f"/photoreal/t/{tok}/data/scene.splat").content) == 500 * 32
+    assert client.get(f"/photoreal/t/{tok}/").status_code == 200

@@ -78,7 +78,7 @@ def run_next() -> bool:
                 s = store()
                 raw = s.checkout(raw_prefix(l.id), Path(tmp) / "raw")
                 out = Path(tmp) / "out"
-                result = process(raw, out, title=l.title or l.address, splat_cmd=config.settings.splat_cmd,
+                result = process(raw, out, title=l.title or l.address, splat_backend=config.settings.splat_backend or None,
                                  progress=progress)
                 s.publish(out, out_prefix(l.id))
             l.summary = result

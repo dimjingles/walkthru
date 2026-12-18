@@ -30,6 +30,8 @@ def public_out(l: Listing, db: Session) -> dict:
     d["model_url"] = f"{api}/model" if l.status == "ready" else None
     d["viewer_url"] = f"{root}/t/{l.share_token}/" if l.status == "ready" else None   # the bare tour
     d["cover_url"] = f"{api}/cover.jpg" if l.cover_path else None
+    d["splat_url"] = None
+    d["photoreal_url"] = f"{root}/photoreal/t/{l.share_token}/" if d.get("photoreal_url") else None
     owner = db.get(User, l.owner_id)
     d["agent"] = {"name": owner.name, "brokerage": owner.brokerage, "email": owner.email, "phone": owner.phone} if owner else None
     return d

@@ -1,6 +1,8 @@
 fastapi>=0.115
 uvicorn[standard]>=0.30
 sqlalchemy>=2.0
+numpy>=1.26
+pillow>=10
 # optional: cloud storage (WALKTHRU_STORAGE=s3) and Postgres
 # boto3>=1.34
 # psycopg[binary]>=3.2

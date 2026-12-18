@@ -83,6 +83,17 @@ class Plan:
             self.ox = min(p[0] for p in pts) - WALL_T / 2
             self.od = min(p[1] for p in pts) - WALL_T / 2
 
+    def world_to_model(self, base_y: float) -> list[float]:
+        """4x4 matrix (column-major, three.js Matrix4.fromArray order) taking ARKit world metres to the
+        viewer's scene (feet; x = plan x, y up from the main floor, z = -d). Photos, LiDAR points and the
+        trained splat all live in ARKit world space, so this lines them up with the floor-plan model."""
+        c, s = math.cos(self.rot), math.sin(self.rot)
+        # x' = FT (x c - z s) - ox ;  y' = FT (y - base_y) ;  z' = FT (x s + z c) + od
+        return [FT * c, 0, FT * s, 0,
+                0, FT, 0, 0,
+                -FT * s, 0, FT * c, 0,
+                -self.ox, -FT * base_y, self.od, 1]
+
     def raw(self, x: float, z: float) -> tuple[float, float]:
         c, s = math.cos(self.rot), math.sin(self.rot)
         rx, rz = x * c - z * s, x * s + z * c
@@ -267,6 +278,7 @@ def convert(data: dict, name: str = "Scanned home") -> dict:
     house = dict(
         name=name,
         source=dict(kind="roomplan", walls=len(walls_in), unplacedOpenings=unplaced, sqft=round(area),
+                    worldToModel=plan.world_to_model(base_y),
                     warnings=([f"{unplaced} doors or windows could not be matched to a wall"] if unplaced else [])),
         colors=dict(wall=0xF4F2EE, exterior=0x7C8794, party=0x9A8F86, foundation=0x5A5F66, siding=0x9FAE8C,
                     trim=0xFFFFFF, cut=0x39424D, oak=0xD9B98A, slate=0x5B5F63, vinyl=0xCDB592, carpet=0xBDB9B1,
