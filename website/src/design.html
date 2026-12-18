@@ -1,0 +1,115 @@
+---
+title: Design studio · Walkthru
+description: Furnish any scanned home with real products. Paste a link from any store and the piece appears in 3D at its real size, with every item, price and link collected in one directory.
+nav: design
+---
+{{header}}
+<main id="main">
+
+<section class="page-hero">
+  <div class="wrap split">
+    <div>
+      <p class="eyebrow">Design studio</p>
+      <h1>Shop for the room <em>inside the room.</em></h1>
+      <p class="lede">Paste a product link from any store. {{product}} reads the name, price and dimensions, builds the piece in 3D at its real size, and places it in the home. Every item lands in a directory you can sort, total and share.</p>
+      <div class="btn-row"><a class="btn btn-primary" href="#get-started">Get early access <span class="arrow">→</span></a><a class="btn btn-ghost" href="{{demo}}" target="_blank" rel="noopener">Try it on a sample home</a></div>
+    </div>
+    <div class="frame reveal" style="aspect-ratio:4/3">
+      <img src="/assets/img/kitchen.webp" alt="Kitchen of a scanned home" width="1600" height="1100">
+      <div class="chip" style="left:16px;bottom:16px" aria-hidden="true"><span class="thumb" style="background:#e9eedf"><svg viewBox="0 0 24 24" fill="none" stroke="#3d5432" stroke-width="1.6" stroke-linecap="round"><path d="M7 4h10l-1 16H8z"/></svg></span><span><strong>Counter stool × 3</strong>Fits: 26" seat, 36" counter · <span class="price">$597</span></span></div>
+    </div>
+  </div>
+</section>
+
+<section class="tint">
+  <div class="wrap">
+    <div class="section-head"><p class="eyebrow">How it works</p><h2>Three steps from <em>"I like that"</em> to "it fits."</h2></div>
+    <div class="steps">
+      <div class="step reveal"><span class="ico"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round"><path d="M10 14a4 4 0 0 0 5.7 0l3-3a4 4 0 0 0-5.7-5.7l-1 1"/><path d="M14 10a4 4 0 0 0-5.7 0l-3 3a4 4 0 0 0 5.7 5.7l1-1"/></svg></span><h3>Paste a link</h3><p>From any furniture or decor store, or share it straight from your phone's browser. Add a whole cart at once if you like.</p></div>
+      <div class="step reveal"><span class="ico"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"><path d="M12 3l8 4.5v9L12 21l-8-4.5v-9z"/><path d="M12 12l8-4.5M12 12v9M12 12L4 7.5"/></svg></span><h3>We build it in 3D</h3><p>Name, price, dimensions, colours and photos come from the page. The piece is modelled at its real size and finish. Edit anything we read wrong.</p></div>
+      <div class="step reveal"><span class="ico"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round"><path d="M5 12l4 4L19 6"/></svg></span><h3>Place, walk, decide</h3><p>Drag it into place, walk around it, compare it with another option. Clearances and fit warnings tell you if it blocks a door.</p></div>
+    </div>
+  </div>
+</section>
+
+<section id="directory">
+  <div class="wrap">
+    <div class="section-head">
+      <p class="eyebrow">Item directory</p>
+      <h2>Everything you added, <em>in one list.</em></h2>
+      <p class="lede">Every design keeps a directory of its pieces: what it is, where it goes, its size, price and link back to the store. Filter by room, see the total, and export it as a shopping list or a PDF for your client.</p>
+    </div>
+    <div class="dir reveal" data-directory>
+      <div class="dir-tools">
+        <button class="pill" data-room="all" aria-pressed="true">All rooms</button>
+        <button class="pill" data-room="Living room" aria-pressed="false">Living room</button>
+        <button class="pill" data-room="Dining room" aria-pressed="false">Dining room</button>
+        <button class="pill" data-room="Kitchen" aria-pressed="false">Kitchen</button>
+        <button class="pill" data-room="Primary bedroom" aria-pressed="false">Primary bedroom</button>
+        <span class="sum"><span data-count>8 items</span> · <b data-sum>$0</b></span>
+      </div>
+      <div class="table-scroll">
+        <table class="items-table wide">
+          <thead><tr><th>Item</th><th>Room</th><th>Size (W × D × H)</th><th>Status</th><th class="num">Qty</th><th class="num">Price</th></tr></thead>
+          <tbody>
+            <tr data-room="Living room" data-price="1890"><td><div class="item-cell"><span class="sw" style="background:#e9eedf"></span><span>Linen sofa, 84"<small>northfield.example</small></span></div></td><td>Living room</td><td>84 × 38 × 33 in</td><td><span class="tag green">Ordered</span></td><td class="num">1</td><td class="num">$1,890</td></tr>
+            <tr data-room="Living room" data-price="849"><td><div class="item-cell"><span class="sw" style="background:#ece7de"></span><span>Bouclé swivel chair<small>northfield.example</small></span></div></td><td>Living room</td><td>31 × 32 × 30 in</td><td><span class="tag amber">Shortlist</span></td><td class="num">1</td><td class="num">$849</td></tr>
+            <tr data-room="Living room" data-price="1420"><td><div class="item-cell"><span class="sw" style="background:#e7dccb"></span><span>Hand-knotted wool rug, 8 × 10<small>hearthandloom.example</small></span></div></td><td>Living room</td><td>96 × 120 in</td><td><span class="tag">Idea</span></td><td class="num">1</td><td class="num">$1,420</td></tr>
+            <tr data-room="Dining room" data-price="1199"><td><div class="item-cell"><span class="sw" style="background:#f3e3c3"></span><span>Scalloped chandelier, 41"<small>oakandlinen.example</small></span></div></td><td>Dining room</td><td>41 × 11 × 7 in</td><td><span class="tag green">Ordered</span></td><td class="num">1</td><td class="num">$1,199</td></tr>
+            <tr data-room="Dining room" data-price="219" data-qty="6"><td><div class="item-cell"><span class="sw" style="background:#dfe6d6"></span><span>Upholstered side chair<small>northfield.example</small></span></div></td><td>Dining room</td><td>19 × 22 × 34 in</td><td><span class="tag amber">Shortlist</span></td><td class="num">6</td><td class="num">$1,314</td></tr>
+            <tr data-room="Kitchen" data-price="199" data-qty="3"><td><div class="item-cell"><span class="sw" style="background:#e9eedf"></span><span>Counter stool<small>oakandlinen.example</small></span></div></td><td>Kitchen</td><td>18 × 18 × 26 in</td><td><span class="tag">Idea</span></td><td class="num">3</td><td class="num">$597</td></tr>
+            <tr data-room="Primary bedroom" data-price="1650"><td><div class="item-cell"><span class="sw" style="background:#efe3d3"></span><span>Oak platform bed, queen<small>hearthandloom.example</small></span></div></td><td>Primary bedroom</td><td>64 × 86 × 38 in</td><td><span class="tag amber">Shortlist</span></td><td class="num">1</td><td class="num">$1,650</td></tr>
+            <tr data-room="Primary bedroom" data-price="129" data-qty="2"><td><div class="item-cell"><span class="sw" style="background:#f3ead8"></span><span>Ceramic table lamp<small>oakandlinen.example</small></span></div></td><td>Primary bedroom</td><td>12 × 12 × 22 in</td><td><span class="tag">Idea</span></td><td class="num">2</td><td class="num">$258</td></tr>
+          </tbody>
+        </table>
+      </div>
+    </div>
+    <div class="addons">
+      <div><b>Budget tracking</b><span class="muted small">Set a budget per room or for the whole home and watch the total as you go.</span></div>
+      <div><b>Status for each piece</b><span class="muted small">Idea, shortlist, ordered, delivered. Know what's still to buy at a glance.</span></div>
+      <div><b>Export and share</b><span class="muted small">CSV, a client-ready PDF, or a link that opens the directory and the 3D view together.</span></div>
+    </div>
+  </div>
+</section>
+
+<section class="tint">
+  <div class="wrap split flip">
+    <div>
+      <p class="eyebrow">What-if renovations</p>
+      <h2>Knock down a wall <em>before you call a contractor.</em></h2>
+      <p class="lede">The floor plan behind every tour is editable. Try the changes you've been talking about and walk the result.</p>
+      <ul class="ticks">
+        <li><span><b>Walls and openings.</b> Remove or move a wall, widen a doorway, add a window.</span></li>
+        <li><span><b>Finishes.</b> Swap flooring, paint, tile and cabinet colours room by room.</span></li>
+        <li><span><b>Appliances and fixtures.</b> Try a bigger fridge, a range instead of a cooktop, a freestanding tub.</span></li>
+        <li><span><b>Versions.</b> Save "as is", "open kitchen" and "dream" side by side and flip between them.</span></li>
+      </ul>
+    </div>
+    <div class="frame reveal" style="aspect-ratio:auto;background:#fbf8f2"><img src="/assets/img/plan-main.svg" alt="Editable floor plan of the main floor" style="padding:6%;object-fit:contain"></div>
+  </div>
+</section>
+
+<section>
+  <div class="wrap">
+    <div class="cards two">
+      <div class="card reveal" id="homeowners">
+        <span class="ico"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round"><path d="M3 10l9-7 9 7v10a1 1 0 0 1-1 1H4a1 1 0 0 1-1-1z"/></svg></span>
+        <p class="eyebrow" style="margin-bottom:10px">Homeowners and buyers</p>
+        <h3>Move in before moving day.</h3>
+        <p>Got a tour from your agent? Open it, add your own furniture and the pieces you're eyeing, and see what fits. Share the design with your partner, your parents or your designer, and keep your item list handy when you shop.</p>
+        <p>Already own your home? Scan it yourself with an iPhone Pro and plan a refresh or a renovation.</p>
+      </div>
+      <div class="card reveal" id="designers">
+        <span class="ico"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round"><path d="M14 4l6 6-10 10H4v-6z"/><path d="M12 6l6 6"/></svg></span>
+        <p class="eyebrow" style="margin-bottom:10px">Designers and stagers</p>
+        <h3>Present in 3D. Hand over a shopping list.</h3>
+        <p>Scan a client's space, build two or three schemes from the vendors you already use, and walk them through it on a call. When they pick one, the item directory is the order list: sizes, quantities, prices and links, ready to export.</p>
+        <p>Stagers can show sellers the staged and empty versions side by side.</p>
+      </div>
+    </div>
+  </div>
+</section>
+
+{{cta}}
+</main>
+{{footer}}
