@@ -179,7 +179,8 @@ def test_photoreal_tour(client, tmp_path, monkeypatch):
     script = tmp_path / "tiny_trainer.py"
     script.write_text(TINY_TRAINER.format(root=str(Path(__file__).resolve().parent.parent)))
     monkeypatch.setenv("WALKTHRU_SPLAT_BACKEND", "command")
-    monkeypatch.setenv("WALKTHRU_SPLAT_CMD", f"python3 {script} {{data}} {{out}}")
+    import sys
+    monkeypatch.setenv("WALKTHRU_SPLAT_CMD", f"{sys.executable} {script} {{data}} {{out}}")
     h = signup(client)
     lid = client.post("/api/v1/listings", headers=h, json={"address": "5 Splat Rd"}).json()["id"]
     files = files_for_room()

@@ -7,7 +7,7 @@ FROM nvidia/cuda:12.4.1-runtime-ubuntu22.04
 ENV NVIDIA_DRIVER_CAPABILITIES=all DEBIAN_FRONTEND=noninteractive
 RUN apt-get update && apt-get install -y --no-install-recommends python3 python3-pip libvulkan1 curl ca-certificates xz-utils \
     && rm -rf /var/lib/apt/lists/*
-ARG BRUSH_URL=https://github.com/ArthurBrussee/brush/releases/latest/download/brush-app-x86_64-unknown-linux-gnu.tar.xz
+ARG BRUSH_URL=https://github.com/ArthurBrussee/brush/releases/download/v0.3.0/brush-app-x86_64-unknown-linux-gnu.tar.xz
 RUN curl -fsSL "$BRUSH_URL" | tar -xJ -C /usr/local/bin --strip-components=1 --wildcards '*/brush*' \
     && (ln -sf /usr/local/bin/brush_app /usr/local/bin/brush 2>/dev/null || true)
 WORKDIR /srv
